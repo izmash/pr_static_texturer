@@ -32,26 +32,31 @@ def _thumbnail(pixels, bounds, role):
     return canvas.ravel()
 
 
+def tile_icon(image, region):
+    """Icon id of a tile's thumbnail, 0 when the texture is not available."""
+    if image is None or not image.size[0]:
+        return 0
+    key = f"{image.name}|{image.alpha_mode}|{region.role}|{region.bounds()}"
+    if key not in _previews:
+        pixels = image_pixels(image)
+        if pixels is None:
+            return 0
+        bounds = visible_bounds(image, region.bounds(), region.role, pixels) or region.bounds()
+        preview = _previews.new(key)
+        preview.image_size = (_SIZE, _SIZE)
+        preview.image_pixels_float.foreach_set(_thumbnail(pixels, bounds, region.role))
+    return _previews[key].icon_id
+
+
 def tile_items(palette, context):
     """Enum items (one per tile, value = tile index) of a palette."""
     image = palette_image(context, palette) if context is not None and context.screen else None
     if len(_previews) > _LIMIT:
         _previews.clear()
-    pixels = None
-    items = []
-    for index, region in enumerate(palette.regions):
-        icon = 0
-        if image is not None and image.size[0]:
-            key = f"{image.name}|{image.alpha_mode}|{region.role}|{region.bounds()}"
-            if key not in _previews:
-                pixels = image_pixels(image) if pixels is None else pixels
-                if pixels is not None:
-                    bounds = visible_bounds(image, region.bounds(), region.role, pixels) or region.bounds()
-                    preview = _previews.new(key)
-                    preview.image_size = (_SIZE, _SIZE)
-                    preview.image_pixels_float.foreach_set(_thumbnail(pixels, bounds, region.role))
-            icon = _previews[key].icon_id if key in _previews else 0
-        items.append((str(index), region.name, region.name, icon, index))
+    items = [
+        (str(index), region.name, region.name, tile_icon(image, region), index)
+        for index, region in enumerate(palette.regions)
+    ]
     _items[palette.texture_key] = items
     return items
 

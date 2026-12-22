@@ -144,6 +144,22 @@ class PRST_OT_region_add_manual(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class PRST_OT_region_select(bpy.types.Operator):
+    bl_idname = "prst.region_select"
+    bl_label = "Wybierz kafelek"
+    bl_description = "Ustaw ten kafelek jako aktywny"
+    bl_options = {"INTERNAL"}
+
+    region_index: IntProperty(default=0)
+
+    def execute(self, context):
+        pal = get_active_palette(context)
+        if pal is None or not 0 <= self.region_index < len(pal.regions):
+            return {"CANCELLED"}
+        pal.active_region_index = self.region_index
+        return {"FINISHED"}
+
+
 class PRST_OT_region_remove(bpy.types.Operator):
     bl_idname = "prst.region_remove"
     bl_label = "Usuń region"
@@ -221,6 +237,7 @@ _classes = (
     PRST_OT_palette_save_json,
     PRST_OT_palette_load_json,
     PRST_OT_region_add_manual,
+    PRST_OT_region_select,
     PRST_OT_region_remove,
     PRST_OT_region_move,
     PRST_OT_region_sample_color,

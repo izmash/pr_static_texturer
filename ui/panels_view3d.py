@@ -5,7 +5,10 @@ from bpy.types import Panel, UIList
 
 from ..core.bf2_compat import inspect_bf2_material
 from ..properties import get_active_palette, get_active_region, get_settings
+from ..core.textures import palette_image
 from .detail_tools import draw_detail_tools
+from .thumbnails import tile_icon
+from .uv_overlay import state
 
 
 class PRST_UL_palettes(UIList):
@@ -23,10 +26,24 @@ class PRST_UL_regions(UIList):
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
         if self.layout_type in {"DEFAULT", "COMPACT"}:
             row = layout.row(align=True)
-            sub = row.row(align=True)
-            sub.scale_x = 0.55
-            sub.prop(item, "color_hint", text="")
-            row.prop(item, "name", text="", emboss=False)
+            # In the tile editor edges move all the time, so thumbnails would be rebuilt constantly.
+            icon_id = 0 if state.active else tile_icon(palette_image(context, data), item)
+            if icon_id:
+                row.template_icon(icon_id, scale=2.0)
+            else:
+                sub = row.row(align=True)
+                sub.scale_x = 0.55
+                sub.prop(item, "color_hint", text="")
+            row = row.row(align=True)
+            if icon_id:
+                # Blender selects list rows only by their first line, so the name is a full-height button.
+                row.scale_y = 2.0
+                op = row.operator(
+                    "prst.region_select", text=item.name, depress=index == data.active_region_index
+                )
+                op.region_index = index
+            else:
+                row.prop(item, "name", text="", emboss=False)
             row.label(text=item.role[:3])
             op = row.operator("prst.apply_region", text="", icon="CHECKMARK")
             op.region_index = index
@@ -114,6 +131,7 @@ class PRST_PT_view3d_main(Panel):
 
         reg = get_active_region(context)
         if reg is not None:
+            layout.prop(reg, "name")
             apply_row = layout.row(align=True)
             apply_row.scale_y = 1.3
             op_apply = apply_row.operator("prst.apply_region", text=f"Nałóż: {reg.name}", icon="UV_SYNC_SELECT")
