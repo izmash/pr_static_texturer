@@ -1,0 +1,19 @@
+schema_version = "1.0.0"
+id = "pr_static_texturer"
+version = "0.3.0"
+name = "PR Static Texturer"
+tagline = "TrenchBroom-style trim sheet and synced multi-UV texturing for BF2/Project Reality StaticMeshes"
+maintainer = "Project Reality Static Tooling"
+type = "add-on"
+
+tags = ["UV", "Material", "Game Engine"]
+blender_version_min = "4.2.0"
+
+license = [
+  "SPDX:MIT",
+]
+
+platforms = ["windows-x64", "windows-arm64", "macos-arm64", "linux-x64"]
+
+[permissions]
+files = "Load and save palette region JSON files"

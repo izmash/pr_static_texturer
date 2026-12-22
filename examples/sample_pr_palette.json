@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "texture": "example_pr_palette.dds",
+  "regions": [
+    {
+      "name": "Plaster_Wall",
+      "role": "DETAIL",
+      "fit_mode": "TILE_SUBDIVIDE",
+      "u0": 0.0,
+      "v0": 0.5,
+      "u1": 0.5,
+      "v1": 1.0,
+      "world_width": 2.5,
+      "world_height": 2.5,
+      "padding": 0.005,
+      "color_hint": [0.78, 0.72, 0.62]
+    },
+    {
+      "name": "Cornice_Trim",
+      "role": "DETAIL",
+      "fit_mode": "TRIM_U",
+      "u0": 0.0,
+      "v0": 0.375,
+      "u1": 1.0,
+      "v1": 0.5,
+      "world_width": 3.0,
+      "world_height": 0.4,
+      "padding": 0.003,
+      "color_hint": [0.60, 0.57, 0.52]
+    },
+    {
+      "name": "Window_Frame",
+      "role": "DETAIL",
+      "fit_mode": "FIT",
+      "u0": 0.5,
+      "v0": 0.5,
+      "u1": 0.75,
+      "v1": 0.875,
+      "world_width": 1.2,
+      "world_height": 1.8,
+      "padding": 0.004,
+      "color_hint": [0.35, 0.38, 0.40]
+    },
+    {
+      "name": "Sand",
+      "role": "BASE",
+      "fit_mode": "FIT",
+      "u0": 0.0,
+      "v0": 0.0,
+      "u1": 0.125,
+      "v1": 0.125,
+      "world_width": 1.0,
+      "world_height": 1.0,
+      "padding": 0.15,
+      "color_hint": [0.80, 0.71, 0.54]
+    },
+    {
+      "name": "Olive",
+      "role": "BASE",
+      "fit_mode": "FIT",
+      "u0": 0.125,
+      "v0": 0.0,
+      "u1": 0.25,
+      "v1": 0.125,
+      "world_width": 1.0,
+      "world_height": 1.0,
+      "padding": 0.15,
+      "color_hint": [0.37, 0.42, 0.27]
+    },
+    {
+      "name": "Rust_Brown",
+      "role": "BASE",
+      "fit_mode": "FIT",
+      "u0": 0.25,
+      "v0": 0.0,
+      "u1": 0.375,
+      "v1": 0.125,
+      "world_width": 1.0,
+      "world_height": 1.0,
+      "padding": 0.15,
+      "color_hint": [0.46, 0.29, 0.20]
+    }
+  ]
+}
