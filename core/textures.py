@@ -10,6 +10,7 @@ from .palette_store import layout_key
 
 _NORMAL_MAP_SUFFIXES = ("_b", "_deb", "_crb")
 _empty_cache = {}
+_visible_cache = {}
 
 
 def image_pixels(image):
@@ -58,6 +59,41 @@ def find_empty_uv(pixels, map_type):
         if len(ys):
             return (xs[0] + radius + 0.5) / width, (ys[0] + radius + 0.5) / height
     return None
+
+
+def visible_bounds(image, bounds, role, pixels=None):
+    """Part of a tile that shows something: opaque in _cr, not white in _di. None if empty.
+
+    Other textures have no neutral colour, so their tiles are returned unchanged.
+    """
+    if role not in ("CRACK", "DIRT"):
+        return bounds
+    key = (image.name, image.alpha_mode, tuple(image.size), role, bounds)
+    if key in _visible_cache:
+        return _visible_cache[key]
+    if pixels is None:
+        pixels = image_pixels(image)
+        if pixels is None:
+            return bounds
+    height, width = pixels.shape[:2]
+    x0, x1 = max(0, round(bounds[0] * width)), min(width, round(bounds[2] * width))
+    y0, y1 = max(0, round(bounds[1] * height)), min(height, round(bounds[3] * height))
+    tile = pixels[y0:y1, x0:x1]
+    mask = tile[..., 3] > 0.1 if role == "CRACK" else tile[..., :3].min(axis=2) < 0.95
+    columns, rows = np.flatnonzero(mask.any(axis=0)), np.flatnonzero(mask.any(axis=1))
+    result = None
+    if len(columns):
+        result = (
+            (x0 + int(columns[0])) / width, (y0 + int(rows[0])) / height,
+            (x0 + int(columns[-1]) + 1) / width, (y0 + int(rows[-1]) + 1) / height,
+        )
+    _visible_cache[key] = result
+    return result
+
+
+def forget_visible_bounds():
+    """Textures may have been reloaded since the last placement."""
+    _visible_cache.clear()
 
 
 def bf2_addon_key():

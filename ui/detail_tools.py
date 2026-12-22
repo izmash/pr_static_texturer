@@ -1,7 +1,9 @@
 """Dirt / Crack buttons shared by the UV Editor and 3D View sidebars."""
 
+from ..core.library import current_palette
 from ..operators.ops_decal import PRST_OT_place_detail
 from ..properties import get_settings
+from .uv_overlay import state
 
 
 def draw_detail_tools(layout, context):
@@ -12,6 +14,13 @@ def draw_detail_tools(layout, context):
     row.operator("prst.clear_detail_maps", text="Bez _di").layers = "DIRT"
     row.operator("prst.clear_detail_maps", text="Bez _cr").layers = "CRACK"
     row.operator("prst.clear_detail_maps", text="Bez obu", icon="X").layers = "BOTH"
+
+    palette = current_palette(context)
+    # Tile edges move on every mouse event in the tile editor, thumbnails would be rebuilt each time.
+    if palette is not None and not state.active and 0 <= palette.active_region_index < len(palette.regions):
+        col = layout.column(align=True)
+        col.label(text=palette.regions[palette.active_region_index].name, icon="IMAGE_DATA")
+        col.template_icon_view(palette, "tile", show_labels=True, scale=6.0, scale_popup=5.0)
 
     active = PRST_OT_place_detail.running is not None
     col = layout.column(align=True)

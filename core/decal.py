@@ -43,6 +43,29 @@ def is_collapsed(face, uv_layer):
     return all((loop[uv_layer].uv - first).length_squared < 1e-10 for loop in face.loops)
 
 
+def is_detail(obj):
+    """Placed detail that is still its own object (joining it with a wall changes the count)."""
+    return obj.type == "MESH" and obj.get("prst_detail") == len(obj.data.polygons)
+
+
+def surface_under_ray(context, origin, direction):
+    """(location, normal, object, details in front) of the first surface that is no detail."""
+    depsgraph = context.evaluated_depsgraph_get()
+    details = []
+    for _ in range(64):
+        hit, location, normal, _index, obj, _matrix = context.scene.ray_cast(depsgraph, origin, direction)
+        if not hit:
+            return None
+        if not is_detail(obj.original):
+            if normal.dot(direction) > 0.0:
+                normal = -normal
+            near = {name for name, point in details if abs((point - location).dot(normal)) < 0.1}
+            return location, normal, obj.original, len(near)
+        details.append((obj.name, location.copy()))
+        origin = location + direction * 1e-4
+    return None
+
+
 def _needs_alpha_test(image, bounds, role):
     if role == "CRACK":
         return True
@@ -116,6 +139,7 @@ def _frame(center, axes):
 
 def _link(context, name, mesh, matrix, source):
     obj = bpy.data.objects.new(name, mesh)
+    obj["prst_detail"] = len(mesh.polygons)
     obj.matrix_world = matrix
     collection = source.users_collection[0] if source and source.users_collection else context.collection
     collection.objects.link(obj)
@@ -126,9 +150,8 @@ def _link(context, name, mesh, matrix, source):
     return obj
 
 
-def make_plane(context, source, image, region, center, axes, size, offset):
+def make_plane(context, source, image, region, bounds, center, axes, size, offset):
     """Quad with its own material, facing along axes[2]."""
-    bounds = region.bounds()
     u0, v0, u1, v1 = bounds
     x, y = size[0] / 2, size[1] / 2
     material = plane_material(image, _needs_alpha_test(image, bounds, region.role))
@@ -142,7 +165,7 @@ def make_plane(context, source, image, region, center, axes, size, offset):
     return _link(context, region.name, mesh, _frame(center + axes[2] * offset, axes), source)
 
 
-def make_patch(context, source, texture_key, region, center, axes, size, offset):
+def make_patch(context, source, texture_key, region, bounds, center, axes, size, offset):
     """Copy of the wall under the detail, with only the Dirt / Crack UV replaced.
 
     Returns (object, covers_dirt): covers_dirt tells that the wall had its own dirt there.
@@ -185,7 +208,7 @@ def make_patch(context, source, texture_key, region, center, axes, size, offset)
         if not bm.faces:
             raise DecalError("Pod detalem nie ma płaskiej ściany z pasującym materiałem.")
 
-        u0, v0, u1, v1 = region.bounds()
+        u0, v0, u1, v1 = bounds
         covers_dirt = False
         for channel in set(channels.values()):  # adding a layer invalidates earlier handles
             ensure_uv_layer_bm(bm, channel)

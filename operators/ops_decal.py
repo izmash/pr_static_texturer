@@ -8,9 +8,23 @@ from bpy_extras import view3d_utils
 from gpu_extras.batch import batch_for_shader
 
 from ..core.bf2_compat import ensure_uv_layer_bm, inspect_bf2_material
-from ..core.decal import DecalError, corners, detail_size, make_patch, make_plane, uses_patch
+from ..core.decal import (
+    DecalError,
+    corners,
+    detail_size,
+    make_patch,
+    make_plane,
+    surface_under_ray,
+    uses_patch,
+)
 from ..core.library import current_palette, find_palette
-from ..core.textures import material_empty_uv, palette_image, use_straight_alpha
+from ..core.textures import (
+    forget_visible_bounds,
+    material_empty_uv,
+    palette_image,
+    use_straight_alpha,
+    visible_bounds,
+)
 from ..core.uv_math import compute_face_basis
 from ..properties import get_active_palette, get_active_region, get_settings
 from .ops_apply import _iter_target_mesh_objects
@@ -137,6 +151,7 @@ class PRST_OT_place_detail(bpy.types.Operator):
             if context.mode == "EDIT_MESH":
                 self.edit_object = context.edit_object.name
             bpy.ops.object.mode_set(mode="OBJECT")
+        forget_visible_bounds()
         self.angle = 0.0
         self.placed = 0
         cls.running = {"stop": False, "preview": None}
@@ -185,26 +200,30 @@ class PRST_OT_place_detail(bpy.types.Operator):
         image = palette_image(context, palette)
         if image is None or not image.size[0]:
             return None
+        if region.role == "CRACK":
+            use_straight_alpha(image)
+        bounds = visible_bounds(image, region.bounds(), region.role)
+        if bounds is None:
+            return None
         rv3d = area.spaces.active.region_3d
         mouse = (event.mouse_x - view.x, event.mouse_y - view.y)
         origin = view3d_utils.region_2d_to_origin_3d(view, rv3d, mouse)
         direction = view3d_utils.region_2d_to_vector_3d(view, rv3d, mouse)
-        hit, location, normal, _, obj, _ = context.scene.ray_cast(
-            context.evaluated_depsgraph_get(), origin, direction
-        )
-        if not hit:
+        surface = surface_under_ray(context, origin, direction)
+        if surface is None:
             return None
-        if normal.dot(direction) > 0.0:
-            normal = -normal
+        location, normal, obj, stacked = surface
         return {
-            "object": obj.original,
+            "object": obj,
             "palette": palette,
             "region": region,
             "image": image,
+            "bounds": bounds,
             "center": location,
             "axes": compute_face_basis(normal, self.angle),
-            "size": detail_size(image, region.bounds(), settings.decal_px_per_m),
-            "offset": settings.decal_offset,
+            "size": detail_size(image, bounds, settings.decal_px_per_m),
+            # A detail over another one goes one step higher, so they do not flicker.
+            "offset": settings.decal_offset * (1 + stacked),
             "patch": uses_patch(settings.decal_mode, region.role),
         }
 
@@ -212,14 +231,12 @@ class PRST_OT_place_detail(bpy.types.Operator):
         running = PRST_OT_place_detail.running
         if target is None:
             running["preview"] = None
-            area.header_text_set("Najedź na powierzchnię")
+            area.header_text_set("Najedź na powierzchnię (albo wybierz inny kafelek, jeśli ten jest pusty)")
         else:
             region, size = target["region"], target["size"]
-            if region.role == "CRACK":
-                use_straight_alpha(target["image"])
             running["preview"] = {
                 "image": target["image"].name,
-                "bounds": region.bounds(),
+                "bounds": target["bounds"],
                 "corners": corners(target["center"], target["axes"], size, target["offset"]),
                 # The overlay cannot multiply, so dirt is previewed half transparent.
                 "opacity": 0.65 if region.role == "DIRT" else 1.0,
@@ -232,7 +249,7 @@ class PRST_OT_place_detail(bpy.types.Operator):
         area.tag_redraw()
 
     def _place(self, context, target):
-        args = (target["center"], target["axes"], target["size"], target["offset"])
+        args = (target["bounds"], target["center"], target["axes"], target["size"], target["offset"])
         try:
             if target["patch"]:
                 obj, covers_dirt = make_patch(

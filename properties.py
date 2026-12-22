@@ -129,6 +129,20 @@ class PRPaletteRegion(PropertyGroup):
         }
 
 
+def _tile_items(self, context):
+    from .ui.thumbnails import tile_items
+
+    return tile_items(self, context)
+
+
+def _get_tile(self):
+    return self.active_region_index
+
+
+def _set_tile(self, value):
+    self.active_region_index = value
+
+
 class PRPaletteEntry(PropertyGroup):
     texture_key: StringProperty(
         name="Tekstura",
@@ -146,6 +160,13 @@ class PRPaletteEntry(PropertyGroup):
     tex_h: IntProperty(default=0)
     lib_stamp: StringProperty(default="")
     active_region_index: IntProperty(name="Aktywny region", default=0, min=0, update=_tag_uv_redraw)
+    tile: EnumProperty(
+        name="Kafelek",
+        description="Wybierz kafelek z miniatur",
+        items=_tile_items,
+        get=_get_tile,
+        set=_set_tile,
+    )
 
 
 class PRStaticTexturerSettings(PropertyGroup):

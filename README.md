@@ -1,4 +1,4 @@
-# PR Static Texturer 0.4.0
+# PR Static Texturer 0.5.0
 
 Teksturowanie statików BF2 / Project Reality kafelkami z trim sheetów i palet
 (Blender 4.2+, testowane na 5.3.1, zgodne z kanałami UV io_scene_bf2).
@@ -45,7 +45,7 @@ Object Mode: całe obiekty. Wyczyszczone ściany zostają czyste przy nakładani
 robi to samo automatycznie dla każdej nowej ściany.
 
 ## Detal jako osobny plane
-Wybierz kafelek (plakat, znak, graffiti), **Umieść detal jako plane** i kliknij powierzchnię w 3D.
+Wybierz kafelek z miniatur lub listy (plakat, znak, graffiti), **Umieść detal jako plane** i kliknij powierzchnię w 3D.
 
 | Akcja | Sterowanie |
 |---|---|
@@ -54,6 +54,8 @@ Wybierz kafelek (plakat, znak, graffiti), **Umieść detal jako plane** i klikni
 | Obrót 90° / 15° | R / Shift+kółko |
 | Koniec | Esc lub PPM |
 
+Plane jest przycięty do widocznej części kafelka. Klik ignoruje wcześniej postawione detale,
+a detal położony na innym dostaje większy odstęp, żeby nie migotał.
 Rozmiar wynika z pikseli kafelka i gęstości **px/m** (statiki PR: zwykle około 100).
 - `_cr`: osobny plane z materiałem *Base* + Alpha Test, wycięty według alfy.
 - `_di`: łatka skopiowana ze ściany z podmienionym UV brudu, bo `_di` nie ma alfy i tylko mnoży kolor ściany.
