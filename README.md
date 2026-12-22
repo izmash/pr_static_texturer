@@ -1,4 +1,4 @@
-# PR Static Texturer 0.3.0
+# PR Static Texturer 0.4.0
 
 Teksturowanie statików BF2 / Project Reality kafelkami z trim sheetów i palet
 (Blender 4.2+, testowane na 5.3.1, zgodne z kanałami UV io_scene_bf2).
@@ -36,6 +36,30 @@ Edit Mode, zaznacz ściany, wybierz kafelek, **Nałóż** (lub F w edytorze).
 - *Trim U / Trim V*: pasek powtarza się wzdłuż ściany; "Zachowaj proporcje" pilnuje, żeby się nie rozciągał.
 - *Fit*: kafelek rozciągnięty na zaznaczenie.
 - *Tile + Subdivide*: tnie ścianę na powtórzenia o zadanej szerokości w metrach (dobre na duże ściany).
+
+## Bez brudu i pęknięć
+**Bez _di / Bez _cr / Bez obu** ustawia UV ścian na pustym miejscu tekstury (białe w `_di`,
+przezroczyste w `_cr`), więc warstwa znika bez zmiany materiału. Edit Mode: zaznaczone ściany,
+Object Mode: całe obiekty. Wyczyszczone ściany zostają czyste przy nakładaniu kolejnych kafelków;
+żeby przywrócić brud, nałóż na nie kafelek `_di` / `_cr`. Opcja *Pusty* w synchronizacji UV2 / Crack
+robi to samo automatycznie dla każdej nowej ściany.
+
+## Detal jako osobny plane
+Wybierz kafelek (plakat, znak, graffiti), **Umieść detal jako plane** i kliknij powierzchnię w 3D.
+
+| Akcja | Sterowanie |
+|---|---|
+| Umieść / umieść i kontynuuj | klik / Shift+klik |
+| Rozmiar | Ctrl+kółko |
+| Obrót 90° / 15° | R / Shift+kółko |
+| Koniec | Esc lub PPM |
+
+Rozmiar wynika z pikseli kafelka i gęstości **px/m** (statiki PR: zwykle około 100).
+- `_cr`: osobny plane z materiałem *Base* + Alpha Test, wycięty według alfy.
+- `_di`: łatka skopiowana ze ściany z podmienionym UV brudu, bo `_di` nie ma alfy i tylko mnoży kolor ściany.
+  Materiał ściany musi mieć tę teksturę w slocie Dirt.
+
+Detale powstają bez UV4 (lightmapy).
 
 Obrót, offset, skala i synchronizacja UV0/UV2/UV3 są w widoku 3D. UV4 (lightmapa) nie jest ruszane.
 Dla małych propów: panel **Color Swatches**.

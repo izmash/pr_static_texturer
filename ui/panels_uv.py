@@ -6,6 +6,7 @@ from bpy.types import Panel
 from ..core.library import find_palette
 from ..core.palette_store import role_from_name
 from ..properties import get_settings
+from .detail_tools import draw_detail_tools
 from .uv_overlay import state
 
 _ROLE_LABEL = {"DETAIL": "Detail (UV1)", "BASE": "Base (UV0)", "DIRT": "Dirt (UV2)", "CRACK": "Crack (UV2/3)"}
@@ -67,6 +68,7 @@ class PRST_PT_uv_editor_palette(Panel):
         apply.scale_y = 1.3
         op = apply.operator("prst.apply_region", text="Nałóż na zaznaczone ściany", icon="UV_SYNC_SELECT")
         op.region_index = palette.active_region_index
+        draw_detail_tools(layout, context)
 
 
 class PRST_PT_uv_editor_advanced(Panel):

@@ -190,6 +190,7 @@ class PRStaticTexturerSettings(PropertyGroup):
             ("FIT_FULL", "Pionowo 0–1", "Dopasuj ścianę pionowo do 0..1 (brud przy ziemi)"),
             ("MATCH_UV1", "Kopiuj z UV1", "Dopasuj UV2 dokładnie tak samo jak UV1"),
             ("SKIP", "Nie ruszaj", "Pozostaw UV2 bez zmian"),
+            ("EMPTY", "Pusty (bez brudu)", "Ustaw UV2 na białym miejscu tekstury _di"),
         ],
         default="FIT_FULL",
     )
@@ -200,8 +201,38 @@ class PRStaticTexturerSettings(PropertyGroup):
             ("LOCK_ORIENTATION", "Blokuj orientację UV1", "Projekcja 0–1 z dokładnie tym samym obrotem i bez mirroru jak UV1"),
             ("MATCH_UV1", "Kopiuj z UV1", "Skopiuj dokładne współrzędne z UV1"),
             ("SKIP", "Nie ruszaj", "Pozostaw kanał Crack bez zmian"),
+            ("EMPTY", "Pusty (bez pęknięć)", "Ustaw UV na przezroczystym miejscu tekstury _cr"),
         ],
         default="LOCK_ORIENTATION",
+    )
+
+    # Details placed as separate planes
+    decal_px_per_m: FloatProperty(
+        name="px/m",
+        description="Gęstość tekstury umieszczanego detalu. Statiki PR mają zwykle około 100 px/m; mniej = większy detal",
+        default=100.0,
+        min=5.0,
+        max=2000.0,
+        precision=0,
+    )
+    decal_offset: FloatProperty(
+        name="Odstęp",
+        description="Odsunięcie od ściany, żeby detal nie migotał (z-fighting)",
+        default=0.01,
+        min=0.0,
+        soft_max=0.1,
+        precision=3,
+        unit="LENGTH",
+    )
+    decal_mode: EnumProperty(
+        name="Rodzaj",
+        description="Jak zbudować umieszczany detal",
+        items=[
+            ("AUTO", "Automatycznie", "_di: łatka ze ściany, pozostałe: osobny plane"),
+            ("PLANE", "Osobny plane (Alpha Test)", "Czworokąt z własnym materiałem Base, ostro wycięty według alfy"),
+            ("PATCH", "Łatka ze ściany", "Kopia fragmentu ściany z jej materiałem i podmienionym UV _di / _cr"),
+        ],
+        default="AUTO",
     )
 
     # Small-prop swatch controls

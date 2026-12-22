@@ -2,7 +2,6 @@
 
 import bmesh
 import bpy
-import numpy as np
 
 from ..core.bf2_compat import get_active_image_for_material, inspect_bf2_material
 from ..core.library import current_palette, find_palette, palette_for, save_to_library
@@ -16,6 +15,7 @@ from ..core.region_detect import (
     snap_line,
     suggest_regions,
 )
+from ..core.textures import image_pixels as _pixels
 from ..properties import get_settings
 from ..ui.uv_overlay import state, tag_redraw_uv_editors
 
@@ -44,22 +44,6 @@ def _editor_image(context):
             space.image = image
         return image
     return None
-
-
-def _pixels(image):
-    """(H, W, 4) float array, row 0 at the bottom. None if the image has no data."""
-    width, height = image.size
-    if not width or not height:
-        return None
-    channels = image.channels
-    buf = np.empty(width * height * channels, dtype=np.float32)
-    image.pixels.foreach_get(buf)
-    arr = buf.reshape(height, width, channels)
-    if channels == 4:
-        return arr
-    out = np.ones((height, width, 4), dtype=np.float32)
-    out[..., : min(3, channels)] = arr[..., : min(3, channels)]
-    return out
 
 
 def _next_name(palette, role):

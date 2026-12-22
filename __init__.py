@@ -1,7 +1,7 @@
 import bpy
 
 from . import properties
-from .operators import ops_palette, ops_detect, ops_apply, ops_validate
+from .operators import ops_palette, ops_detect, ops_apply, ops_decal, ops_validate
 from .ui import uv_overlay, panels_view3d, panels_uv
 
 
@@ -10,6 +10,7 @@ _modules = (
     ops_palette,
     ops_detect,
     ops_apply,
+    ops_decal,
     ops_validate,
     uv_overlay,
     panels_view3d,

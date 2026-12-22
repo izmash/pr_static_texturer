@@ -5,8 +5,10 @@ import bpy
 from bpy.props import FloatProperty, IntProperty
 
 from ..core.bf2_compat import ensure_uv_layer_bm, inspect_bf2_material
+from ..core.decal import is_collapsed
 from ..core.library import current_palette
 from ..core.subdivide import subdivide_coplanar_patches
+from ..core.textures import material_empty_uv
 from ..core.uv_math import (
     apply_region_uv,
     apply_swatch_uv,
@@ -48,8 +50,8 @@ def _find_swatch_region(context, preferred_name: str):
     return None
 
 
-def _get_bf2_info_for_faces(obj, faces):
-    """Inspect active BF2 StaticMesh material on the first face (or active material fallback)."""
+def _material_for_faces(obj, faces):
+    """Material of the first face (or active material fallback)."""
     mat = None
     if faces and obj.material_slots:
         mi = faces[0].material_index
@@ -57,7 +59,19 @@ def _get_bf2_info_for_faces(obj, faces):
             mat = obj.material_slots[mi].material
     if mat is None:
         mat = obj.active_material
-    return inspect_bf2_material(mat)
+    return mat
+
+
+def _get_bf2_info_for_faces(obj, faces):
+    return inspect_bf2_material(_material_for_faces(obj, faces))
+
+
+def _set_empty(faces, uv_layer, point):
+    if point is None:
+        return
+    for face in faces:
+        for loop in face.loops:
+            loop[uv_layer].uv = point
 
 
 def _texture_info(palette, region):
@@ -147,12 +161,16 @@ def _apply_detail_and_sync(context, obj, bm, target_faces, region, palette):
         # --- Sync UV2 (Dirt) if material has Dirt ---
         if info and info.has_dirt and settings.uv2_dirt_sync_mode != "SKIP":
             uv2_layer = ensure_uv_layer_bm(bm, 2)
-            if settings.uv2_dirt_sync_mode == "MATCH_UV1":
-                copy_uv_layer_values(g_faces, uv1_layer, uv2_layer)
+            # Walls cleared with "Bez _di" stay clean when a new tile is applied.
+            dirty = [f for f in g_faces if not is_collapsed(f, uv2_layer)]
+            if settings.uv2_dirt_sync_mode == "EMPTY":
+                _set_empty(dirty, uv2_layer, material_empty_uv(_material_for_faces(obj, g_faces), "Dirt"))
+            elif settings.uv2_dirt_sync_mode == "MATCH_UV1":
+                copy_uv_layer_values(dirty, uv1_layer, uv2_layer)
             elif settings.uv2_dirt_sync_mode == "FIT_FULL":
                 # Keep Dirt upright (0 deg) so bottom-wall grime stays at the bottom.
                 apply_region_uv(
-                    g_faces,
+                    dirty,
                     uv2_layer,
                     world_matrix,
                     bounds=(0.0, 0.0, 1.0, 1.0),
@@ -164,12 +182,15 @@ def _apply_detail_and_sync(context, obj, bm, target_faces, region, palette):
         if info and (info.has_crack or info.has_ncrack) and settings.crack_sync_mode != "SKIP":
             crack_idx = info.crack_uv_index()
             crack_layer = ensure_uv_layer_bm(bm, crack_idx)
-            if settings.crack_sync_mode == "MATCH_UV1":
-                copy_uv_layer_values(g_faces, uv1_layer, crack_layer)
+            cracked = [f for f in g_faces if not is_collapsed(f, crack_layer)]
+            if settings.crack_sync_mode == "EMPTY":
+                _set_empty(cracked, crack_layer, material_empty_uv(_material_for_faces(obj, g_faces), "Crack"))
+            elif settings.crack_sync_mode == "MATCH_UV1":
+                copy_uv_layer_values(cracked, uv1_layer, crack_layer)
             elif settings.crack_sync_mode == "LOCK_ORIENTATION":
                 # CRITICAL BF2 RULE: identical rotation & zero mirroring relative to UV1!
                 apply_region_uv(
-                    g_faces,
+                    cracked,
                     crack_layer,
                     world_matrix,
                     bounds=(0.0, 0.0, 1.0, 1.0),

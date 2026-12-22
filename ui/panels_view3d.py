@@ -5,6 +5,7 @@ from bpy.types import Panel, UIList
 
 from ..core.bf2_compat import inspect_bf2_material
 from ..properties import get_active_palette, get_active_region, get_settings
+from .detail_tools import draw_detail_tools
 
 
 class PRST_UL_palettes(UIList):
@@ -126,6 +127,18 @@ class PRST_PT_view3d_main(Panel):
             rot_row.operator("prst.subdivide_only", text="Potnij", icon="MOD_MULTIRES")
 
 
+class PRST_PT_view3d_details(Panel):
+    bl_label = "Detale _di / _cr"
+    bl_idname = "PRST_PT_view3d_details"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "PR Statics"
+    bl_parent_id = "PRST_PT_view3d_main"
+
+    def draw(self, context):
+        draw_detail_tools(self.layout, context)
+
+
 class PRST_PT_view3d_projection(Panel):
     bl_label = "Projekcja & Synchronizacja UV"
     bl_idname = "PRST_PT_view3d_projection"
@@ -211,6 +224,7 @@ _classes = (
     PRST_UL_palettes,
     PRST_UL_regions,
     PRST_PT_view3d_main,
+    PRST_PT_view3d_details,
     PRST_PT_view3d_projection,
     PRST_PT_view3d_swatches,
     PRST_PT_view3d_validate,
