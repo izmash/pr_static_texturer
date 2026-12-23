@@ -5,6 +5,7 @@ import bpy
 import gpu
 from gpu_extras.batch import batch_for_shader
 
+from ..core.i18n import _t
 from ..core.library import find_palette
 from ..properties import get_settings
 
@@ -138,7 +139,7 @@ def _draw_callback():
                 box = _screen_box(view2d, state.suggestion)
                 _quad(shader, *box, (*_GREEN, 0.18))
                 _frame(shader, box, (*_GREEN, 0.9), 2 * scale)
-                labels.append((box[0] + 6, box[3] - 14 * scale, "+ kliknij, aby dodać", _GREEN))
+                labels.append((box[0] + 6, box[3] - 14 * scale, _t("+ kliknij, aby dodać"), _GREEN))
             if state.hover_index is not None and palette is not None and state.hover_index < len(palette.regions):
                 x0, y0, x1, y1 = _screen_box(view2d, palette.regions[state.hover_index].bounds())
                 if state.cut_y is not None:
@@ -162,12 +163,13 @@ def _draw_callback():
 
         if editing:
             line = 17 * scale
-            height = line * len(_HELP) + 10
+            texts = [_t(t) for t in _HELP]
+            height = line * len(texts) + 10
             blf.size(0, 11 * scale)
-            width = max(blf.dimensions(0, t)[0] for t in _HELP) + 20
+            width = max(blf.dimensions(0, t)[0] for t in texts) + 20
             left = 50 * scale
             _quad(shader, left, 8, left + width, 8 + height, (0.0, 0.0, 0.0, 0.75))
-            for n, text in enumerate(_HELP):
+            for n, text in enumerate(texts):
                 _label(left + 10, 8 + height - line * (n + 1) + 2, text, (0.9, 0.9, 0.9), 11 * scale)
     finally:
         gpu.state.blend_set("NONE")

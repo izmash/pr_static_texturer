@@ -4,6 +4,7 @@ import bmesh
 import bpy
 from bpy.props import FloatProperty, IntProperty
 
+from ..core.i18n import _t, register_class
 from ..core.bf2_compat import ensure_uv_layer_bm, inspect_bf2_material
 from ..core.decal import is_collapsed
 from ..core.library import current_palette
@@ -217,7 +218,7 @@ class PRST_OT_apply_region(bpy.types.Operator):
     def execute(self, context):
         pal = current_palette(context)
         if pal is None or not pal.regions:
-            self.report({"WARNING"}, "Brak palety lub regionów do nałożenia.")
+            self.report({"WARNING"}, _t("Brak palety lub regionów do nałożenia."))
             return {"CANCELLED"}
 
         idx = self.region_index if self.region_index >= 0 else pal.active_region_index
@@ -228,7 +229,7 @@ class PRST_OT_apply_region(bpy.types.Operator):
 
         objs, is_edit = _iter_target_mesh_objects(context)
         if not objs:
-            self.report({"WARNING"}, "Zaznacz obiekt siatki (Object Mode) lub ściany (Edit Mode).")
+            self.report({"WARNING"}, _t("Zaznacz obiekt siatki (Object Mode) lub ściany (Edit Mode)."))
             return {"CANCELLED"}
 
         settings = get_settings(context)
@@ -274,7 +275,7 @@ class PRST_OT_apply_region(bpy.types.Operator):
                 total_faces += len(target_faces)
             elif region.role == "DIRT":
                 if info and not info.has_dirt and info.is_bf2_static:
-                    self.report({"WARNING"}, f"{obj.name}: materiał '{info.name}' nie ma slotu Dirt (używam UV2).")
+                    self.report({"WARNING"}, _t("{0}: materiał '{1}' nie ma slotu Dirt (używam UV2).").format(obj.name, info.name))
                 uv2_layer = ensure_uv_layer_bm(bm, 2)
                 for group in group_normal_aligned_faces(target_faces, world_matrix):
                     apply_region_uv(
@@ -320,10 +321,12 @@ class PRST_OT_apply_region(bpy.types.Operator):
                 obj.data.update()
 
         if total_faces == 0:
-            self.report({"WARNING"}, "Nie znaleziono zaznaczonych face'ów.")
+            self.report({"WARNING"}, _t("Nie znaleziono zaznaczonych face'ów."))
             return {"CANCELLED"}
 
-        self.report({"INFO"}, f"Nałożono '{region.name}' ({region.role}) na {total_faces} face'ów (UV4 nietknięte).")
+        self.report({"INFO"}, _t(
+            "Nałożono '{0}' ({1}) na {2} face'ów (UV4 nietknięte)."
+        ).format(region.name, region.role, total_faces))
         return {"FINISHED"}
 
 
@@ -344,7 +347,7 @@ class PRST_OT_apply_swatch(bpy.types.Operator):
 
         objs, is_edit = _iter_target_mesh_objects(context)
         if not objs:
-            self.report({"WARNING"}, "Zaznacz obiekt propa lub face'y.")
+            self.report({"WARNING"}, _t("Zaznacz obiekt propa lub face'y."))
             return {"CANCELLED"}
 
         changed = 0
@@ -377,7 +380,7 @@ class PRST_OT_apply_swatch(bpy.types.Operator):
                 obj.data.update()
 
         settings.active_swatch_region_name = reg.name
-        self.report({"INFO"}, f"Swatch '{reg.name}' → UV0 na {changed} face'ach.")
+        self.report({"INFO"}, _t("Swatch '{0}' → UV0 na {1} face'ach.").format(reg.name, changed))
         return {"FINISHED"}
 
 
@@ -417,7 +420,7 @@ class PRST_OT_subdivide_only(bpy.types.Operator):
         bm = bmesh.from_edit_mesh(obj.data)
         selected = [f for f in bm.faces if f.select]
         if not selected:
-            self.report({"WARNING"}, "Zaznacz płaskie ściany w Edit Mode.")
+            self.report({"WARNING"}, _t("Zaznacz płaskie ściany w Edit Mode."))
             return {"CANCELLED"}
 
         out_faces, _ = subdivide_coplanar_patches(
@@ -429,7 +432,7 @@ class PRST_OT_subdivide_only(bpy.types.Operator):
             rotation_deg=settings.proj_rotation_deg,
         )
         bmesh.update_edit_mesh(obj.data)
-        self.report({"INFO"}, f"Pocięto zaznaczenie na {len(out_faces)} face'ów.")
+        self.report({"INFO"}, _t("Pocięto zaznaczenie na {0} face'ów.").format(len(out_faces)))
         return {"FINISHED"}
 
 
@@ -443,7 +446,7 @@ _classes = (
 
 def register():
     for cls in _classes:
-        bpy.utils.register_class(cls)
+        register_class(cls)
 
 
 def unregister():

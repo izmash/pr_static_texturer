@@ -3,6 +3,7 @@
 import bpy
 from bpy.types import Panel
 
+from ..core.i18n import _t, register_class
 from ..core.library import find_palette
 from ..core.palette_store import role_from_name
 from ..properties import get_settings
@@ -24,19 +25,19 @@ class PRST_PT_uv_editor_palette(Panel):
         settings = get_settings(context)
         image = context.space_data.image
         if image is None:
-            layout.label(text="Wybierz teksturę z listy u góry", icon="INFO")
+            layout.label(text=_t("Wybierz teksturę z listy u góry"), icon="INFO")
         palette = find_palette(settings, image)[1] if image is not None else None
 
         if image is not None:
             role = role_from_name(image.filepath or image.name)
             count = len(palette.regions) if palette is not None else 0
-            layout.label(text=f"{_ROLE_LABEL[role]} · kafelków: {count}", icon="TEXTURE")
+            layout.label(text=_t("{0} · kafelków: {1}").format(_ROLE_LABEL[role], count), icon="TEXTURE")
 
         big = layout.column()
         big.scale_y = 1.6
         big.operator(
             "prst.region_editor",
-            text="Zakończ edycję (Esc)" if state.active else "Edytuj kafelki",
+            text=_t("Zakończ edycję (Esc)") if state.active else _t("Edytuj kafelki"),
             icon="CHECKMARK" if state.active else "GREASEPENCIL",
             depress=state.active,
         )
@@ -46,8 +47,8 @@ class PRST_PT_uv_editor_palette(Panel):
         layout.prop(settings, "detect_sensitivity", slider=True)
 
         row = layout.row(align=True)
-        row.prop(settings, "show_uv_overlay", text="Ramki", toggle=True, icon="OVERLAY")
-        row.prop(settings, "show_uv_labels", text="Nazwy", toggle=True, icon="FONT_DATA")
+        row.prop(settings, "show_uv_overlay", text=_t("Ramki"), toggle=True, icon="OVERLAY")
+        row.prop(settings, "show_uv_labels", text=_t("Nazwy"), toggle=True, icon="FONT_DATA")
 
         if palette is None or not (0 <= palette.active_region_index < len(palette.regions)):
             return
@@ -66,7 +67,7 @@ class PRST_PT_uv_editor_palette(Panel):
                     row.prop(reg, "world_height")
         apply = box.row()
         apply.scale_y = 1.3
-        op = apply.operator("prst.apply_region", text="Nałóż na zaznaczone ściany", icon="UV_SYNC_SELECT")
+        op = apply.operator("prst.apply_region", text=_t("Nałóż na zaznaczone ściany"), icon="UV_SYNC_SELECT")
         op.region_index = palette.active_region_index
         draw_detail_tools(layout, context)
 
@@ -84,12 +85,12 @@ class PRST_PT_uv_editor_advanced(Panel):
         layout = self.layout
         settings = get_settings(context)
         row = layout.row(align=True)
-        row.prop(settings, "grid_cols", text="Kol.")
-        row.prop(settings, "grid_rows", text="Wier.")
-        row.operator("prst.regions_generate_grid", text="Siatka", icon="GRID")
+        row.prop(settings, "grid_cols", text=_t("Kol."))
+        row.prop(settings, "grid_rows", text=_t("Wier."))
+        row.operator("prst.regions_generate_grid", text=_t("Siatka"), icon="GRID")
         row = layout.row(align=True)
-        row.operator("prst.palette_load_json", icon="FILE_FOLDER", text="Wczytaj JSON")
-        row.operator("prst.palette_save_json", icon="FILE_TICK", text="Zapisz JSON")
+        row.operator("prst.palette_load_json", icon="FILE_FOLDER", text=_t("Wczytaj JSON"))
+        row.operator("prst.palette_save_json", icon="FILE_TICK", text=_t("Zapisz JSON"))
         layout.operator("prst.regions_clear", icon="TRASH")
 
 
@@ -98,7 +99,7 @@ _classes = (PRST_PT_uv_editor_palette, PRST_PT_uv_editor_advanced)
 
 def register():
     for cls in _classes:
-        bpy.utils.register_class(cls)
+        register_class(cls)
 
 
 def unregister():

@@ -3,6 +3,7 @@
 import bmesh
 import bpy
 
+from ..core.i18n import _t, register_class
 from ..core.bf2_compat import get_active_image_for_material, inspect_bf2_material
 from ..core.library import current_palette, find_palette, palette_for, save_to_library
 from ..core.palette_store import infer_fit_mode, layout_key, role_from_name
@@ -48,10 +49,11 @@ def _editor_image(context):
 
 def _next_name(palette, role):
     used = {r.name for r in palette.regions}
+    prefix = _t(_PREFIX[role])
     number = 1
-    while f"{_PREFIX[role]}_{number:02d}" in used:
+    while f"{prefix}_{number:02d}" in used:
         number += 1
-    return f"{_PREFIX[role]}_{number:02d}"
+    return f"{prefix}_{number:02d}"
 
 
 def _set_bounds(region, rect, pixels):
@@ -110,11 +112,11 @@ class PRST_OT_region_editor(bpy.types.Operator):
             return {"CANCELLED"}
         image = _editor_image(context)
         if image is None:
-            self.report({"WARNING"}, "Wybierz teksturę z listy w UV Editorze.")
+            self.report({"WARNING"}, _t("Wybierz teksturę z listy w UV Editorze."))
             return {"CANCELLED"}
         self.area = context.area
         if not self._load(context, image):
-            self.report({"WARNING"}, f"Nie można odczytać pikseli '{image.name}' (brak pliku?).")
+            self.report({"WARNING"}, _t("Nie można odczytać pikseli '{0}' (brak pliku?).").format(image.name))
             return {"CANCELLED"}
         space = context.space_data
         self.old_channels = space.display_channels
@@ -293,7 +295,7 @@ class PRST_OT_region_editor(bpy.types.Operator):
             import traceback
             traceback.print_exc()
             self._finish(context)
-            self.report({"ERROR"}, f"Edytor kafelków przerwany: {exc}")
+            self.report({"ERROR"}, _t("Edytor kafelków przerwany: {0}").format(exc))
             return {"CANCELLED"}
 
     def _modal(self, context, event):
@@ -392,7 +394,7 @@ class PRST_OT_region_editor(bpy.types.Operator):
             self._push(palette)
             added = _add_missing(palette, self.tiles, self.role, self.pixels)
             save_to_library(palette)
-            self.report({"INFO"}, f"Dodano {added} kafelków.")
+            self.report({"INFO"}, _t("Dodano {0} kafelków.").format(added))
         elif event.type == "F":
             if hovered is not None:
                 palette.active_region_index = hovered
@@ -492,7 +494,7 @@ class PRST_OT_regions_auto_detect(bpy.types.Operator):
         image = _editor_image(context)
         pixels = _pixels(image) if image is not None else None
         if pixels is None:
-            self.report({"WARNING"}, "Wybierz teksturę w UV Editorze (musi mieć plik).")
+            self.report({"WARNING"}, _t("Wybierz teksturę w UV Editorze (musi mieć plik)."))
             return {"CANCELLED"}
         role = role_from_name(image.filepath or image.name)
         _show_rgb(image, role)
@@ -501,7 +503,7 @@ class PRST_OT_regions_auto_detect(bpy.types.Operator):
         added = _add_missing(palette, rects, role, pixels)
         save_to_library(palette)
         tag_redraw_uv_editors()
-        self.report({"INFO"}, f"Dodano {added} kafelków z '{image.name}'.")
+        self.report({"INFO"}, _t("Dodano {0} kafelków z '{1}'.").format(added, image.name))
         return {"FINISHED"}
 
 
@@ -514,11 +516,11 @@ class PRST_OT_regions_from_mesh_uvs(bpy.types.Operator):
     def execute(self, context):
         obj = context.edit_object if context.mode == "EDIT_MESH" else context.active_object
         if obj is None or obj.type != "MESH":
-            self.report({"WARNING"}, "Zaznacz oteksturowany obiekt (Mesh).")
+            self.report({"WARNING"}, _t("Zaznacz oteksturowany obiekt (Mesh)."))
             return {"CANCELLED"}
         image = _editor_image(context)
         if image is None:
-            self.report({"WARNING"}, "Wybierz teksturę w UV Editorze lub podepnij ją w materiale.")
+            self.report({"WARNING"}, _t("Wybierz teksturę w UV Editorze lub podepnij ją w materiale."))
             return {"CANCELLED"}
         role = role_from_name(image.filepath or image.name)
         channels = {"BASE": ["UV0"], "DETAIL": ["UV1"], "DIRT": ["UV2"], "CRACK": ["UV3", "UV2"]}[role]
@@ -544,7 +546,7 @@ class PRST_OT_regions_from_mesh_uvs(bpy.types.Operator):
         try:
             uv_name = next((n for n in channels if n in bm.loops.layers.uv.keys()), None)
             if uv_name is None:
-                self.report({"WARNING"}, f"'{obj.name}' nie ma warstwy {' / '.join(channels)}.")
+                self.report({"WARNING"}, _t("'{0}' nie ma warstwy {1}.").format(obj.name, ' / '.join(channels)))
                 return {"CANCELLED"}
             layer = bm.loops.layers.uv[uv_name]
             faces = [f for f in bm.faces if not slots or f.material_index in slots]
@@ -570,13 +572,13 @@ class PRST_OT_regions_from_mesh_uvs(bpy.types.Operator):
             tiles = suggest_regions(pixels, role, get_settings(context).detect_sensitivity)
             used = match_tiles(used, tiles)
         if not used:
-            self.report({"WARNING"}, f"Brak wysp UV na {uv_name}.")
+            self.report({"WARNING"}, _t("Brak wysp UV na {0}.").format(uv_name))
             return {"CANCELLED"}
         palette = palette_for(context, image)
         added = _add_missing(palette, used, role, pixels)
         save_to_library(palette)
         tag_redraw_uv_editors()
-        self.report({"INFO"}, f"Dodano {added} kafelków używanych przez '{obj.name}' ({uv_name}).")
+        self.report({"INFO"}, _t("Dodano {0} kafelków używanych przez '{1}' ({2}).").format(added, obj.name, uv_name))
         return {"FINISHED"}
 
 
@@ -590,7 +592,7 @@ class PRST_OT_regions_generate_grid(bpy.types.Operator):
         settings = get_settings(context)
         image = _editor_image(context)
         if image is None:
-            self.report({"WARNING"}, "Wybierz teksturę w UV Editorze.")
+            self.report({"WARNING"}, _t("Wybierz teksturę w UV Editorze."))
             return {"CANCELLED"}
         palette = palette_for(context, image)
         pixels = _pixels(image)
@@ -637,7 +639,7 @@ _classes = (
 
 def register():
     for cls in _classes:
-        bpy.utils.register_class(cls)
+        register_class(cls)
 
 
 def unregister():

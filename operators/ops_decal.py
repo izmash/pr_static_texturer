@@ -7,6 +7,7 @@ from bpy.props import EnumProperty
 from bpy_extras import view3d_utils
 from gpu_extras.batch import batch_for_shader
 
+from ..core.i18n import _t, register_class
 from ..core.bf2_compat import ensure_uv_layer_bm, inspect_bf2_material
 from ..core.decal import (
     DecalError,
@@ -57,7 +58,7 @@ class PRST_OT_clear_detail_maps(bpy.types.Operator):
     def execute(self, context):
         objs, is_edit = _iter_target_mesh_objects(context)
         if not objs:
-            self.report({"WARNING"}, "Zaznacz obiekt lub ściany.")
+            self.report({"WARNING"}, _t("Zaznacz obiekt lub ściany."))
             return {"CANCELLED"}
         wanted = {"BOTH": ("Dirt", "Crack"), "DIRT": ("Dirt",), "CRACK": ("Crack",)}[self.layers]
         done, had_faces, failed = 0, False, set()
@@ -104,13 +105,13 @@ class PRST_OT_clear_detail_maps(bpy.types.Operator):
                 bm.free()
 
         if failed:
-            self.report({"WARNING"}, f"Brak pustego miejsca lub pliku tekstury: {', '.join(sorted(failed))}")
+            self.report({"WARNING"}, _t("Brak pustego miejsca lub pliku tekstury: {0}").format(', '.join(sorted(failed))))
         elif not had_faces:
-            self.report({"WARNING"}, "Zaznacz ściany.")
+            self.report({"WARNING"}, _t("Zaznacz ściany."))
         elif not done:
-            self.report({"INFO"}, "Materiał nie używa tych tekstur, nie ma czego czyścić.")
+            self.report({"INFO"}, _t("Materiał nie używa tych tekstur, nie ma czego czyścić."))
         else:
-            self.report({"INFO"}, f"Wyczyszczono {' i '.join(wanted)} na {done} ścianach.")
+            self.report({"INFO"}, _t("Wyczyszczono {0} na {1} ścianach.").format(_t(" i ").join(wanted), done))
         return {"FINISHED"} if done else {"CANCELLED"}
 
 
@@ -137,14 +138,14 @@ class PRST_OT_place_detail(bpy.types.Operator):
         settings = get_settings(context)
         palette = current_palette(context)
         if palette is None or not palette.regions:
-            self.report({"WARNING"}, "Wybierz kafelek z listy.")
+            self.report({"WARNING"}, _t("Wybierz kafelek z listy."))
             return {"CANCELLED"}
         settings.active_palette_index = find_palette(settings, palette.texture_key)[0]
         if palette_image(context, palette) is None:
-            self.report({"WARNING"}, f"Otwórz {palette.texture_key} w UV Editorze.")
+            self.report({"WARNING"}, _t("Otwórz {0} w UV Editorze.").format(palette.texture_key))
             return {"CANCELLED"}
         if not any(a.type == "VIEW_3D" for a in context.screen.areas):
-            self.report({"WARNING"}, "W tym układzie okna nie ma widoku 3D.")
+            self.report({"WARNING"}, _t("W tym układzie okna nie ma widoku 3D."))
             return {"CANCELLED"}
         self.edit_object = ""
         if context.mode != "OBJECT":
@@ -158,7 +159,7 @@ class PRST_OT_place_detail(bpy.types.Operator):
         self.handle = bpy.types.SpaceView3D.draw_handler_add(
             _draw_preview, (cls.running,), "WINDOW", "POST_VIEW"
         )
-        context.workspace.status_text_set(_STATUS)
+        context.workspace.status_text_set(_t(_STATUS))
         context.window_manager.modal_handler_add(self)
         return {"RUNNING_MODAL"}
 
@@ -231,7 +232,7 @@ class PRST_OT_place_detail(bpy.types.Operator):
         running = PRST_OT_place_detail.running
         if target is None:
             running["preview"] = None
-            area.header_text_set("Najedź na powierzchnię (albo wybierz inny kafelek, jeśli ten jest pusty)")
+            area.header_text_set(_t("Najedź na powierzchnię (albo wybierz inny kafelek, jeśli ten jest pusty)"))
         else:
             region, size = target["region"], target["size"]
             running["preview"] = {
@@ -241,7 +242,7 @@ class PRST_OT_place_detail(bpy.types.Operator):
                 # The overlay cannot multiply, so dirt is previewed half transparent.
                 "opacity": 0.65 if region.role == "DIRT" else 1.0,
             }
-            kind = "łatka ze ściany" if target["patch"] else "osobny plane"
+            kind = _t("łatka ze ściany") if target["patch"] else _t("osobny plane")
             area.header_text_set(
                 f"{region.name}:  {size[0]:.2f} × {size[1]:.2f} m   "
                 f"({get_settings(context).decal_px_per_m:.0f} px/m, {kind})"
@@ -266,17 +267,21 @@ class PRST_OT_place_detail(bpy.types.Operator):
         if covers_dirt:
             self.report(
                 {"WARNING"},
-                f"'{obj.name}': ściana ma tu własny brud, krawędź łatki może być widoczna. "
-                "Pomaga 'Bez _di' na tej ścianie.",
+                _t(
+                    "'{0}': ściana ma tu własny brud, krawędź łatki może być widoczna. Pomaga 'Bez _di' na "
+                    "tej ścianie."
+                ).format(obj.name),
             )
         elif not getattr(obj.data.materials[0], "is_bf2_material", False):
             self.report(
                 {"WARNING"},
-                f"'{obj.name}': materiał tylko do podglądu. Do eksportu ustaw ścieżkę moda w dodatku BF2.",
+                _t(
+                    "'{0}': materiał tylko do podglądu. Do eksportu ustaw ścieżkę moda w dodatku BF2."
+                ).format(obj.name),
             )
         else:
-            self.report({"INFO"}, f"Umieszczono '{obj.name}' ({width:.2f} × {height:.2f} m).")
-        bpy.ops.ed.undo_push(message="Umieść detal")
+            self.report({"INFO"}, _t("Umieszczono '{0}' ({1:.2f} × {2:.2f} m).").format(obj.name, width, height))
+        bpy.ops.ed.undo_push(message=_t("Umieść detal"))
         return True
 
     # ------------------------------------------------------------ events
@@ -287,7 +292,7 @@ class PRST_OT_place_detail(bpy.types.Operator):
             import traceback
             traceback.print_exc()
             self._finish(context)
-            self.report({"ERROR"}, f"Umieszczanie przerwane: {exc}")
+            self.report({"ERROR"}, _t("Umieszczanie przerwane: {0}").format(exc))
             return {"CANCELLED"}
 
     def _modal(self, context, event):
@@ -369,7 +374,7 @@ _classes = (PRST_OT_clear_detail_maps, PRST_OT_place_detail)
 
 def register():
     for cls in _classes:
-        bpy.utils.register_class(cls)
+        register_class(cls)
 
 
 def unregister():

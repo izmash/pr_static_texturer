@@ -12,6 +12,7 @@ from bpy.props import (
 )
 from bpy.types import PropertyGroup
 
+from .core.i18n import register_class
 from .core import library
 
 
@@ -182,10 +183,38 @@ class PRStaticTexturerSettings(PropertyGroup):
         max=360.0,
         step=1500,
     )
-    proj_offset_u: FloatProperty(name="Offset U", default=0.0, soft_min=-2.0, soft_max=2.0, precision=3)
-    proj_offset_v: FloatProperty(name="Offset V", default=0.0, soft_min=-2.0, soft_max=2.0, precision=3)
-    proj_scale_u: FloatProperty(name="Skala U", default=1.0, min=0.05, soft_max=10.0, precision=3)
-    proj_scale_v: FloatProperty(name="Skala V", default=1.0, min=0.05, soft_max=10.0, precision=3)
+    proj_offset_u: FloatProperty(
+        name="Offset U",
+        description="Przesunięcie tekstury w poziomie (U)",
+        default=0.0,
+        soft_min=-2.0,
+        soft_max=2.0,
+        precision=3,
+    )
+    proj_offset_v: FloatProperty(
+        name="Offset V",
+        description="Przesunięcie tekstury w pionie (V)",
+        default=0.0,
+        soft_min=-2.0,
+        soft_max=2.0,
+        precision=3,
+    )
+    proj_scale_u: FloatProperty(
+        name="Skala U",
+        description="Skala projekcji w poziomie (U)",
+        default=1.0,
+        min=0.05,
+        soft_max=10.0,
+        precision=3,
+    )
+    proj_scale_v: FloatProperty(
+        name="Skala V",
+        description="Skala projekcji w pionie (V)",
+        default=1.0,
+        min=0.05,
+        soft_max=10.0,
+        precision=3,
+    )
     auto_subdivide_override: BoolProperty(
         name="Auto-Subdivide zawsze",
         description="Wymuś cięcie płaskich ścian na kafelki nawet jeśli region nie ma trybu Tile + Subdivide",
@@ -268,6 +297,7 @@ class PRStaticTexturerSettings(PropertyGroup):
     )
     swatch_padding: FloatProperty(
         name="Padding Swatch",
+        description="Margines od brzegu koloru w trybie „Dopasuj z marginesem”",
         default=0.02,
         min=0.0,
         max=0.45,
@@ -300,8 +330,20 @@ class PRStaticTexturerSettings(PropertyGroup):
         precision=2,
         subtype="FACTOR",
     )
-    grid_cols: IntProperty(name="Kolumny", default=4, min=1, max=32)
-    grid_rows: IntProperty(name="Wiersze", default=4, min=1, max=32)
+    grid_cols: IntProperty(
+        name="Kolumny",
+        description="Liczba kolumn równej siatki kafelków",
+        default=4,
+        min=1,
+        max=32,
+    )
+    grid_rows: IntProperty(
+        name="Wiersze",
+        description="Liczba wierszy równej siatki kafelków",
+        default=4,
+        min=1,
+        max=32,
+    )
 
     # Validation report
     last_validation_summary: StringProperty(
@@ -342,7 +384,7 @@ _classes = (
 
 def register():
     for cls in _classes:
-        bpy.utils.register_class(cls)
+        register_class(cls)
     bpy.types.Scene.pr_static_texturer = bpy.props.PointerProperty(
         type=PRStaticTexturerSettings
     )

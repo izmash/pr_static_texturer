@@ -9,6 +9,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 from .bf2_compat import LIGHTMAP_UV_NAME, ensure_uv_layer_bm, get_texture_key, inspect_bf2_material
+from .i18n import _t
 from .palette_store import layout_key
 from .textures import bf2_addon_key, image_pixels, mod_dirs, use_straight_alpha
 
@@ -178,8 +179,10 @@ def make_patch(context, source, texture_key, region, bounds, center, axes, size,
             channels[index] = info.channel_for(map_type)
     if not channels:
         raise DecalError(
-            f"Materiał obiektu '{source.name}' nie ma {texture_key} w slocie {map_type}. "
-            f"Ustaw ją w BF2 Material, bo {map_type} działa tylko razem z teksturą ściany."
+            _t(
+                "Materiał obiektu '{0}' nie ma {1} w slocie {2}. Ustaw ją w BF2 Material, bo {3} działa "
+                "tylko razem z teksturą ściany."
+            ).format(source.name, texture_key, map_type, map_type)
         )
 
     normal = axes[2]
@@ -206,7 +209,7 @@ def make_patch(context, source, texture_key, region, bounds, center, axes, size,
                     plane_co=center + axis * (sign * half), plane_no=axis * sign, clear_outer=True,
                 )
         if not bm.faces:
-            raise DecalError("Pod detalem nie ma płaskiej ściany z pasującym materiałem.")
+            raise DecalError(_t("Pod detalem nie ma płaskiej ściany z pasującym materiałem."))
 
         u0, v0, u1, v1 = bounds
         covers_dirt = False

@@ -1,4 +1,6 @@
-# PR Static Texturer 0.5.1
+# PR Static Texturer 0.6.0
+
+**Polski** · [English](README.en.md)
 
 Teksturowanie statików BF2 / Project Reality kafelkami z trim sheetów i palet
 (Blender 4.2+, testowane na 5.3.1, zgodne z kanałami UV io_scene_bf2).
@@ -6,6 +8,11 @@ Teksturowanie statików BF2 / Project Reality kafelkami z trim sheetów i palet
 ## Układ okna
 Zakładka **UV Editing**: po lewej UV Editor, po prawej widok 3D.
 W obu `N` -> **PR Statics**.
+
+## Język
+Przyciski, opisy i podpowiedzi są po polsku i angielsku. *Auto* wybiera polski, gdy Blender albo system jest po polsku.
+Zmiana: **Edit > Preferences > Add-ons > PR Static Texturer > Język / Language**, działa od razu.
+Angielskie teksty są w `lang/en.json`.
 
 ## Praca z kafelkami (UV Editor)
 1. Wybierz teksturę z listy u góry UV Editora.

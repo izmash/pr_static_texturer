@@ -3,6 +3,7 @@
 import bpy
 from bpy.types import Panel, UIList
 
+from ..core.i18n import _t, register_class
 from ..core.bf2_compat import inspect_bf2_material
 from ..properties import get_active_palette, get_active_region, get_settings
 from ..core.textures import palette_image
@@ -69,21 +70,21 @@ class PRST_PT_view3d_main(Panel):
         if obj and obj.type == "MESH":
             info = inspect_bf2_material(obj.active_material)
             if info is None:
-                box.label(text="Brak aktywnego materiału", icon="INFO")
+                box.label(text=_t("Brak aktywnego materiału"), icon="INFO")
             elif info.is_bf2_static:
-                tech = info.technique if info.technique_valid else f"NIEPOPRAWNA ({info.technique})"
+                tech = info.technique if info.technique_valid else _t("NIEPOPRAWNA ({0})").format(info.technique)
                 box.label(text=f"BF2: {tech}", icon="MATERIAL")
                 chan_str = " | ".join(f"{k}:UV{v}" for k, v in info.uv_mapping.items())
                 box.label(text=chan_str)
             else:
                 hint = (
-                    "Nie jest StaticMesh (io_scene_bf2)"
+                    _t("Nie jest StaticMesh (io_scene_bf2)")
                     if info.has_io_scene_bf2_props
-                    else "Tryb bez io_scene_bf2 (UV0/UV1)"
+                    else _t("Tryb bez io_scene_bf2 (UV0/UV1)")
                 )
                 box.label(text=hint, icon="INFO")
         else:
-            box.label(text="Zaznacz siatkę StaticMesh", icon="MESH_CUBE")
+            box.label(text=_t("Zaznacz siatkę StaticMesh"), icon="MESH_CUBE")
 
         # Palette selector
         row = layout.row()
@@ -105,7 +106,7 @@ class PRST_PT_view3d_main(Panel):
 
         pal = get_active_palette(context)
         if pal is None:
-            layout.label(text="Kafelki ustawiasz w UV Editorze (PR Statics)", icon="INFO")
+            layout.label(text=_t("Kafelki ustawiasz w UV Editorze (PR Statics)"), icon="INFO")
             layout.operator("prst.regions_from_mesh_uvs", icon="MOD_UVPROJECT")
             return
 
@@ -134,7 +135,7 @@ class PRST_PT_view3d_main(Panel):
             layout.prop(reg, "name")
             apply_row = layout.row(align=True)
             apply_row.scale_y = 1.3
-            op_apply = apply_row.operator("prst.apply_region", text=f"Nałóż: {reg.name}", icon="UV_SYNC_SELECT")
+            op_apply = apply_row.operator("prst.apply_region", text=_t("Nałóż: {0}").format(reg.name), icon="UV_SYNC_SELECT")
             op_apply.region_index = pal.active_region_index
 
             rot_row = layout.row(align=True)
@@ -142,7 +143,7 @@ class PRST_PT_view3d_main(Panel):
             op_l.delta_deg = -90.0
             op_r = rot_row.operator("prst.rotate_sync", text="+90°", icon="LOOP_FORWARDS")
             op_r.delta_deg = 90.0
-            rot_row.operator("prst.subdivide_only", text="Potnij", icon="MOD_MULTIRES")
+            rot_row.operator("prst.subdivide_only", text=_t("Potnij"), icon="MOD_MULTIRES")
 
 
 class PRST_PT_view3d_details(Panel):
@@ -185,7 +186,7 @@ class PRST_PT_view3d_projection(Panel):
         col.prop(settings, "uv0_sync_mode")
         col.prop(settings, "uv2_dirt_sync_mode")
         col.prop(settings, "crack_sync_mode")
-        layout.label(text="UV4 (Lightmap) jest zawsze chroniony.", icon="LOCKED")
+        layout.label(text=_t("UV4 (Lightmap) jest zawsze chroniony."), icon="LOCKED")
 
 
 class PRST_PT_view3d_swatches(Panel):
@@ -209,7 +210,7 @@ class PRST_PT_view3d_swatches(Panel):
             return
         swatches = [(i, r) for i, r in enumerate(pal.regions) if r.role == "BASE"]
         if not swatches:
-            layout.label(text="Brak regionów o roli BASE w aktywnej palecie.", icon="INFO")
+            layout.label(text=_t("Brak regionów o roli BASE w aktywnej palecie."), icon="INFO")
             return
 
         grid = layout.grid_flow(row_major=True, columns=2, even_columns=True, align=True)
@@ -235,7 +236,7 @@ class PRST_PT_view3d_validate(Panel):
         settings = get_settings(context)
         layout.operator("prst.validate_mesh", icon="CHECKMARK")
         icon = "INFO" if settings.last_validation_ok else "ERROR"
-        layout.label(text=settings.last_validation_summary, icon=icon)
+        layout.label(text=_t(settings.last_validation_summary), icon=icon)
 
 
 _classes = (
@@ -251,7 +252,7 @@ _classes = (
 
 def register():
     for cls in _classes:
-        bpy.utils.register_class(cls)
+        register_class(cls)
 
 
 def unregister():

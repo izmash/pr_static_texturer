@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "pr_static_texturer"
-version = "0.5.1"
+version = "0.6.0"
 name = "PR Static Texturer"
 tagline = "TrenchBroom-style trim sheet and synced multi-UV texturing for BF2/Project Reality StaticMeshes"
 maintainer = "Project Reality Static Tooling"

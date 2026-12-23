@@ -6,6 +6,7 @@ import bpy
 from bpy.props import EnumProperty, IntProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper, ImportHelper
 
+from ..core.i18n import _t, register_class
 from ..core.bf2_compat import get_active_image_for_material
 from ..core.library import fill_regions, palette_for, save_to_library
 from ..core.palette_store import (
@@ -50,13 +51,14 @@ class PRST_OT_palette_add(bpy.types.Operator):
 
     def execute(self, context):
         pal = palette_for(context, layout_key(self.texture_name))
-        self.report({"INFO"}, f"Aktywna paleta: {pal.texture_key}")
+        self.report({"INFO"}, _t("Aktywna paleta: {0}").format(pal.texture_key))
         return {"FINISHED"}
 
 
 class PRST_OT_palette_remove(bpy.types.Operator):
     bl_idname = "prst.palette_remove"
     bl_label = "Usuń paletę"
+    bl_description = "Usuń paletę z listy w tej scenie. Kafelki zapisane dla tekstury zostają na dysku"
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
@@ -97,10 +99,10 @@ class PRST_OT_palette_save_json(bpy.types.Operator, ExportHelper):
         try:
             saved = save_palette_json(self.filepath, pal.texture_key, regions)
         except OSError as exc:
-            self.report({"ERROR"}, f"Nie udało się zapisać JSON: {exc}")
+            self.report({"ERROR"}, _t("Nie udało się zapisać JSON: {0}").format(exc))
             return {"CANCELLED"}
         pal.json_path = saved
-        self.report({"INFO"}, f"Zapisano {len(regions)} regionów → {os.path.basename(saved)}")
+        self.report({"INFO"}, _t("Zapisano {0} regionów → {1}").format(len(regions), os.path.basename(saved)))
         return {"FINISHED"}
 
 
@@ -115,7 +117,7 @@ class PRST_OT_palette_load_json(bpy.types.Operator, ImportHelper):
         try:
             tex_key, regions = load_palette_json(self.filepath)
         except (OSError, ValueError) as exc:
-            self.report({"ERROR"}, f"Błąd odczytu JSON: {exc}")
+            self.report({"ERROR"}, _t("Błąd odczytu JSON: {0}").format(exc))
             return {"CANCELLED"}
 
         pal = palette_for(context, tex_key or os.path.basename(self.filepath))
@@ -123,13 +125,14 @@ class PRST_OT_palette_load_json(bpy.types.Operator, ImportHelper):
         fill_regions(pal, regions)
         save_to_library(pal)
         tag_redraw_uv_editors()
-        self.report({"INFO"}, f"Wczytano {len(regions)} regionów dla '{pal.texture_key}'.")
+        self.report({"INFO"}, _t("Wczytano {0} regionów dla '{1}'.").format(len(regions), pal.texture_key))
         return {"FINISHED"}
 
 
 class PRST_OT_region_add_manual(bpy.types.Operator):
     bl_idname = "prst.region_add_manual"
     bl_label = "Dodaj pusty region"
+    bl_description = "Dodaj nowy kafelek obejmujący całą teksturę"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
@@ -163,6 +166,7 @@ class PRST_OT_region_select(bpy.types.Operator):
 class PRST_OT_region_remove(bpy.types.Operator):
     bl_idname = "prst.region_remove"
     bl_label = "Usuń region"
+    bl_description = "Usuń wybrany kafelek"
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
@@ -183,6 +187,7 @@ class PRST_OT_region_remove(bpy.types.Operator):
 class PRST_OT_region_move(bpy.types.Operator):
     bl_idname = "prst.region_move"
     bl_label = "Przesuń region"
+    bl_description = "Przesuń wybrany kafelek w górę lub w dół listy"
     bl_options = {"REGISTER", "UNDO"}
 
     direction: EnumProperty(items=[("UP", "Góra", ""), ("DOWN", "Dół", "")])
@@ -220,12 +225,12 @@ class PRST_OT_region_sample_color(bpy.types.Operator):
             return {"CANCELLED"}
         img = _active_uv_editor_image(context)
         if img is None:
-            self.report({"WARNING"}, "Otwórz teksturę w UV Editorze lub podepnij ją w materiale.")
+            self.report({"WARNING"}, _t("Otwórz teksturę w UV Editorze lub podepnij ją w materiale."))
             return {"CANCELLED"}
         reg = pal.regions[idx]
         avg = sample_average_color_from_image(img, reg.bounds())
         if avg is None:
-            self.report({"WARNING"}, "Nie udało się odczytać pikseli obrazu.")
+            self.report({"WARNING"}, _t("Nie udało się odczytać pikseli obrazu."))
             return {"CANCELLED"}
         reg.color_hint = avg
         return {"FINISHED"}
@@ -246,7 +251,7 @@ _classes = (
 
 def register():
     for cls in _classes:
-        bpy.utils.register_class(cls)
+        register_class(cls)
 
 
 def unregister():
