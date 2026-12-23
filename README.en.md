@@ -73,3 +73,8 @@ Details are created without UV4 (lightmaps).
 
 Rotation, offset, scale and the UV0/UV2/UV3 sync are in the 3D view. UV4 (lightmap) is never touched.
 For small props: the **Color Swatches** panel.
+
+## Licence
+
+The add-on code is under the [MIT](LICENSE) licence. It does not cover Battlefield 2 and Project Reality files (textures, models),
+which have their own terms.

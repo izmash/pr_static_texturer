@@ -72,3 +72,8 @@ Detale powstają bez UV4 (lightmapy).
 
 Obrót, offset, skala i synchronizacja UV0/UV2/UV3 są w widoku 3D. UV4 (lightmapa) nie jest ruszane.
 Dla małych propów: panel **Color Swatches**.
+
+## Licencja
+
+Kod dodatku jest na licencji [MIT](LICENSE). Nie obejmuje ona plików Battlefield 2 i Project Reality (tekstur, modeli),
+które mają własne warunki.
