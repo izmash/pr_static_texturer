@@ -1,4 +1,4 @@
-# PR Static Texturer 0.6.1
+# PR Static Texturer 0.6.2
 
 **Polski** · [English](README.en.md)
 
@@ -43,6 +43,15 @@ Edit Mode, zaznacz ściany, wybierz kafelek, **Nałóż** (lub F w edytorze).
 - *Trim U / Trim V*: pasek powtarza się wzdłuż ściany; "Zachowaj proporcje" pilnuje, żeby się nie rozciągał.
 - *Fit*: kafelek rozciągnięty na zaznaczenie.
 - *Tile + Subdivide*: tnie ścianę na powtórzenia o zadanej szerokości w metrach (dobre na duże ściany).
+
+**Stała skala** (przycisk nad **Nałóż**) daje każdemu kafelkowi tę samą gęstość **px/m** na każdej ścianie, bez względu
+na tryb. Statiki PR mają zwykle około 100 px/m.
+- Ściana większa od kafelka jest cięta na powtórzenia. Kafelki na całą szerokość lub wysokość tekstury powtarzają się
+  w tym kierunku bez cięcia, więc dają mniej trójkątów.
+- Na mniejszej ścianie widać część kafelka od lewego dolnego rogu; przesuniesz ją przez *Offset U / V*.
+- Brud i pęknięcia dostają tę samą skalę. Kolor (`_c`) zostaje bez zmian.
+- Wyłącz ją dla kafelków, które mają wypełnić ścianę: drzwi, okien, szyldów.
+- Zanim wypróbujesz inny kafelek na tej samej ścianie, cofnij poprzedni (Ctrl+Z), bo cięcia zostają.
 
 ## Bez brudu i pęknięć
 **Bez _di / Bez _cr / Bez obu** ustawia UV ścian na pustym miejscu tekstury (białe w `_di`,

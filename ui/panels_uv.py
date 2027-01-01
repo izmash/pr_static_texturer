@@ -7,7 +7,7 @@ from ..core.i18n import _t, register_class
 from ..core.library import find_palette
 from ..core.palette_store import role_from_name
 from ..properties import get_settings
-from .detail_tools import draw_detail_tools
+from .detail_tools import draw_detail_tools, draw_uniform_scale
 from .uv_overlay import state
 
 _ROLE_LABEL = {"DETAIL": "Detail (UV1)", "BASE": "Base (UV0)", "DIRT": "Dirt (UV2)", "CRACK": "Crack (UV2/3)"}
@@ -58,7 +58,8 @@ class PRST_PT_uv_editor_palette(Panel):
         row = box.row(align=True)
         row.prop(reg, "role", text="")
         row.prop(reg, "fit_mode", text="")
-        if reg.fit_mode != "FIT":
+        draw_uniform_scale(box, settings)
+        if reg.fit_mode != "FIT" and (not settings.uniform_scale or reg.role == "BASE"):
             box.prop(reg, "auto_aspect")
             if reg.fit_mode == "TILE_SUBDIVIDE" or not reg.auto_aspect:
                 row = box.row(align=True)

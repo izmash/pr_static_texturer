@@ -7,7 +7,7 @@ from ..core.i18n import _t, register_class
 from ..core.bf2_compat import inspect_bf2_material
 from ..properties import get_active_palette, get_active_region, get_settings
 from ..core.textures import palette_image
-from .detail_tools import draw_detail_tools
+from .detail_tools import draw_detail_tools, draw_uniform_scale
 from .thumbnails import tile_icon
 from .uv_overlay import state
 
@@ -133,6 +133,7 @@ class PRST_PT_view3d_main(Panel):
         reg = get_active_region(context)
         if reg is not None:
             layout.prop(reg, "name")
+            draw_uniform_scale(layout, settings)
             apply_row = layout.row(align=True)
             apply_row.scale_y = 1.3
             op_apply = apply_row.operator("prst.apply_region", text=_t("Nałóż: {0}").format(reg.name), icon="UV_SYNC_SELECT")

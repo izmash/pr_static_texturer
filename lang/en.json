@@ -245,5 +245,11 @@
  "Skala projekcji w pionie (V)": "Scale of the projection, vertical (V)",
  "Margines od brzegu koloru w trybie „Dopasuj z marginesem”": "Margin from the edge of the colour in “Fit with margin” mode",
  "Liczba kolumn równej siatki kafelków": "Number of columns of the even tile grid",
- "Liczba wierszy równej siatki kafelków": "Number of rows of the even tile grid"
+ "Liczba wierszy równej siatki kafelków": "Number of rows of the even tile grid",
+ "Stała skala": "Uniform scale",
+ "Każdy kafelek ma tę samą gęstość px/m na każdej ścianie, także brud i pęknięcia (kolor bez zmian). Ściana większa od kafelka jest cięta, a na mniejszej widać tylko jego część. Wyłącz, gdy kafelek ma wypełnić całą ścianę, np. drzwi lub okno": "Every tile has the same px/m density on every wall, dirt and cracks included (colour stays as it is). A wall larger than the tile is cut, a smaller one shows only part of it. Turn it off when a tile should fill the whole wall, e.g. a door or a window",
+ "Ile pikseli tekstury przypada na metr. Statiki PR mają zwykle około 100 px/m; mniej = większy wzór": "How many texture pixels make one metre. PR statics usually have about 100 px/m; less = larger pattern",
+ "Nie znam rozmiaru tekstury, więc kafelek jest nałożony bez stałej skali.": "The size of the texture is unknown, so the tile was applied without the uniform scale.",
+ "Pominięto obiekty: {0}. Kafelek jest za mały na tak dużą ścianę i pociąłby ją na tysiące części; zmniejsz px/m albo użyj kafelka na całą szerokość tekstury.": "Objects skipped: {0}. The tile is too small for such a large wall and would cut it into thousands of pieces; lower px/m or use a tile as wide as the texture.",
+ "Kafelek jest za mały na tak dużą ścianę; zmniejsz px/m.": "The tile is too small for such a large wall; lower px/m."
 }

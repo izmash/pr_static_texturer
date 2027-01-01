@@ -1,4 +1,4 @@
-# PR Static Texturer 0.6.1
+# PR Static Texturer 0.6.2
 
 [Polski](README.md) · **English**
 
@@ -43,6 +43,15 @@ Edit Mode, select faces, pick a tile, **Apply** (or F in the editor).
 - *Trim U / Trim V*: the strip repeats along the wall; "Keep proportions" prevents stretching.
 - *Fit*: the tile is stretched over the selection.
 - *Tile + Subdivide*: cuts the wall into repeats of the given width in metres (good for large walls).
+
+**Uniform scale** (the button above **Apply**) gives every tile the same **px/m** density on every wall, whatever its
+mode. PR statics usually have about 100 px/m.
+- A wall larger than the tile is cut into repeats. Tiles as wide or as high as the texture repeat in that direction
+  without cuts, so they cost fewer triangles.
+- A smaller wall shows part of the tile from its bottom left corner; move it with *Offset U / V*.
+- Dirt and cracks get the same scale. Colour (`_c`) stays as it is.
+- Turn it off for tiles that should fill a wall: doors, windows, shop signs.
+- Undo (Ctrl+Z) before you try another tile on the same wall, because the cuts stay.
 
 ## No dirt and cracks
 **No _di / No _cr / Neither** puts the face UVs on an empty spot of the texture (white in `_di`,

@@ -7,6 +7,14 @@ from ..properties import get_settings
 from .uv_overlay import state
 
 
+def draw_uniform_scale(layout, settings):
+    row = layout.row(align=True)
+    row.prop(settings, "uniform_scale", toggle=True, icon="FIXED_SIZE")
+    sub = row.row(align=True)
+    sub.active = settings.uniform_scale
+    sub.prop(settings, "tile_px_per_m")
+
+
 def draw_detail_tools(layout, context):
     settings = get_settings(context)
     col = layout.column(align=True)

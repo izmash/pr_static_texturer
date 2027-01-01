@@ -215,6 +215,23 @@ class PRStaticTexturerSettings(PropertyGroup):
         soft_max=10.0,
         precision=3,
     )
+    uniform_scale: BoolProperty(
+        name="Stała skala",
+        description=(
+            "Każdy kafelek ma tę samą gęstość px/m na każdej ścianie, także brud i pęknięcia (kolor bez zmian). "
+            "Ściana większa od kafelka jest cięta, a na mniejszej widać tylko jego część. "
+            "Wyłącz, gdy kafelek ma wypełnić całą ścianę, np. drzwi lub okno"
+        ),
+        default=False,
+    )
+    tile_px_per_m: FloatProperty(
+        name="px/m",
+        description="Ile pikseli tekstury przypada na metr. Statiki PR mają zwykle około 100 px/m; mniej = większy wzór",
+        default=100.0,
+        min=5.0,
+        max=2000.0,
+        precision=0,
+    )
     auto_subdivide_override: BoolProperty(
         name="Auto-Subdivide zawsze",
         description="Wymuś cięcie płaskich ścian na kafelki nawet jeśli region nie ma trybu Tile + Subdivide",

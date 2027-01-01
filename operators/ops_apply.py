@@ -9,7 +9,8 @@ from ..core.bf2_compat import ensure_uv_layer_bm, inspect_bf2_material
 from ..core.decal import is_collapsed
 from ..core.library import current_palette
 from ..core.subdivide import subdivide_coplanar_patches
-from ..core.textures import material_empty_uv
+from ..core.textures import material_empty_uv, material_map_image, palette_image
+from ..core.uniform import TooManyCuts, split_patches, tile_plan, write_uv
 from ..core.uv_math import (
     apply_region_uv,
     apply_swatch_uv,
@@ -84,6 +85,53 @@ def _texture_info(palette, region):
     return palette.tex_w / palette.tex_h, max(0.05, region.world_width * ratio)
 
 
+def _uniform_plan(context, palette, region):
+    """How to lay the region at the common density, or None when every tile keeps its own fit mode."""
+    settings = get_settings(context)
+    if not settings.uniform_scale:
+        return None
+    size = (palette.tex_w, palette.tex_h)
+    if not all(size):
+        image = palette_image(context, palette)
+        size = tuple(image.size) if image is not None else (0, 0)
+    if not all(size):
+        return None
+    return tile_plan(
+        region.bounds(), size, settings.tile_px_per_m, region.fit_mode, region.padding,
+        (settings.proj_scale_u, settings.proj_scale_v),
+    )
+
+
+def _apply_uniform(context, bm, faces, uv_layer, world_matrix, plan, rotation_deg):
+    """Lay a tile at the common density; returns the (possibly cut) flat patches."""
+    settings = get_settings(context)
+    patches = split_patches(
+        bm, faces, world_matrix, plan, rotation_deg, (settings.proj_offset_u, settings.proj_offset_v)
+    )
+    for cells, u_axis, v_axis, anchor in patches:
+        write_uv(cells, uv_layer, world_matrix, plan, u_axis, v_axis, anchor)
+    for face in bm.faces:
+        face.select = False
+    for cells, *_ in patches:
+        for face in cells:
+            face.select = True
+    bm.select_flush_mode()
+    return [cells for cells, *_ in patches]
+
+
+def _sync_whole_texture(settings, material, map_type, faces, uv_layer, world_matrix, rotation_deg):
+    """Dirt / Crack under a new tile: the whole texture, stretched over the wall or at the common density."""
+    image = material_map_image(material, map_type) if settings.uniform_scale and material is not None else None
+    if faces and image is not None and all(image.size):
+        plan = tile_plan((0.0, 0.0, 1.0, 1.0), image.size, settings.tile_px_per_m)
+        for cells, u_axis, v_axis, anchor in split_patches(None, faces, world_matrix, plan, rotation_deg, cut=False):
+            write_uv(cells, uv_layer, world_matrix, plan, u_axis, v_axis, anchor)
+        return
+    apply_region_uv(
+        faces, uv_layer, world_matrix, bounds=(0.0, 0.0, 1.0, 1.0), fit_mode="FIT", rotation_deg=rotation_deg
+    )
+
+
 def _apply_detail_and_sync(context, obj, bm, target_faces, region, palette):
     """Apply region to UV1 (Detail) and synchronize UV0 / UV2 / UV3 without touching UV4."""
     settings = get_settings(context)
@@ -94,8 +142,15 @@ def _apply_detail_and_sync(context, obj, bm, target_faces, region, palette):
     fit_mode = region.fit_mode
     tex_aspect, tile_height = _texture_info(palette, region)
     do_subdivide = (fit_mode == "TILE_SUBDIVIDE") or settings.auto_subdivide_override
+    plan = _uniform_plan(context, palette, region)
 
-    if do_subdivide:
+    if plan is not None:
+        cells = _apply_uniform(
+            context, bm, target_faces, uv1_layer, world_matrix, plan, settings.proj_rotation_deg
+        )
+        groups = [(g, None) for g in cells if g]
+        effective_mode = "UNIFORM"
+    elif do_subdivide:
         _, patch_meta = subdivide_coplanar_patches(
             bm,
             target_faces,
@@ -115,23 +170,24 @@ def _apply_detail_and_sync(context, obj, bm, target_faces, region, palette):
 
     all_affected_faces = []
     for g_faces, anchor_uv in groups:
-        apply_region_uv(
-            g_faces,
-            uv1_layer,
-            world_matrix,
-            bounds=region.bounds(),
-            fit_mode=effective_mode,
-            world_width=region.world_width,
-            world_height=tile_height,
-            tex_aspect=tex_aspect,
-            rotation_deg=settings.proj_rotation_deg,
-            offset_u=settings.proj_offset_u,
-            offset_v=settings.proj_offset_v,
-            scale_u=settings.proj_scale_u,
-            scale_v=settings.proj_scale_v,
-            padding=region.padding,
-            tile_anchor_uv=anchor_uv,
-        )
+        if plan is None:
+            apply_region_uv(
+                g_faces,
+                uv1_layer,
+                world_matrix,
+                bounds=region.bounds(),
+                fit_mode=effective_mode,
+                world_width=region.world_width,
+                world_height=tile_height,
+                tex_aspect=tex_aspect,
+                rotation_deg=settings.proj_rotation_deg,
+                offset_u=settings.proj_offset_u,
+                offset_v=settings.proj_offset_v,
+                scale_u=settings.proj_scale_u,
+                scale_v=settings.proj_scale_v,
+                padding=region.padding,
+                tile_anchor_uv=anchor_uv,
+            )
 
         # --- Sync UV0 (Base) ---
         if settings.uv0_sync_mode != "SKIP":
@@ -170,13 +226,8 @@ def _apply_detail_and_sync(context, obj, bm, target_faces, region, palette):
                 copy_uv_layer_values(dirty, uv1_layer, uv2_layer)
             elif settings.uv2_dirt_sync_mode == "FIT_FULL":
                 # Keep Dirt upright (0 deg) so bottom-wall grime stays at the bottom.
-                apply_region_uv(
-                    dirty,
-                    uv2_layer,
-                    world_matrix,
-                    bounds=(0.0, 0.0, 1.0, 1.0),
-                    fit_mode="FIT",
-                    rotation_deg=0.0,
+                _sync_whole_texture(
+                    settings, _material_for_faces(obj, g_faces), "Dirt", dirty, uv2_layer, world_matrix, 0.0
                 )
 
         # --- Sync Crack/NCrack (UV3 if Dirt exists, else UV2) ---
@@ -190,13 +241,9 @@ def _apply_detail_and_sync(context, obj, bm, target_faces, region, palette):
                 copy_uv_layer_values(cracked, uv1_layer, crack_layer)
             elif settings.crack_sync_mode == "LOCK_ORIENTATION":
                 # CRITICAL BF2 RULE: identical rotation & zero mirroring relative to UV1!
-                apply_region_uv(
-                    cracked,
-                    crack_layer,
-                    world_matrix,
-                    bounds=(0.0, 0.0, 1.0, 1.0),
-                    fit_mode="FIT",
-                    rotation_deg=settings.proj_rotation_deg,
+                _sync_whole_texture(
+                    settings, _material_for_faces(obj, g_faces), "Crack", cracked, crack_layer, world_matrix,
+                    settings.proj_rotation_deg,
                 )
 
         all_affected_faces.extend(g_faces)
@@ -233,7 +280,11 @@ class PRST_OT_apply_region(bpy.types.Operator):
             return {"CANCELLED"}
 
         settings = get_settings(context)
+        uniform = region.role != "BASE" and _uniform_plan(context, pal, region) is not None
+        if settings.uniform_scale and region.role != "BASE" and not uniform:
+            self.report({"WARNING"}, _t("Nie znam rozmiaru tekstury, więc kafelek jest nałożony bez stałej skali."))
         total_faces = 0
+        skipped = 0
 
         for obj in objs:
             if is_edit:
@@ -252,7 +303,15 @@ class PRST_OT_apply_region(bpy.types.Operator):
             info = _get_bf2_info_for_faces(obj, target_faces)
             world_matrix = obj.matrix_world
 
-            if region.role == "BASE":
+            if uniform:
+                try:
+                    total_faces += self._apply_at_density(context, obj, bm, target_faces, region, pal, info)
+                except TooManyCuts:
+                    skipped += 1
+                    if not is_edit:
+                        bm.free()
+                    continue
+            elif region.role == "BASE":
                 uv0_layer = ensure_uv_layer_bm(bm, 0)
                 if settings.swatch_mode == "CENTER":
                     apply_swatch_uv(target_faces, uv0_layer, bounds=region.bounds(), mode="CENTER")
@@ -320,6 +379,13 @@ class PRST_OT_apply_region(bpy.types.Operator):
                 bm.free()
                 obj.data.update()
 
+        if skipped:
+            self.report({"WARNING"}, _t(
+                "Pominięto obiekty: {0}. Kafelek jest za mały na tak dużą ścianę i pociąłby ją na tysiące części; "
+                "zmniejsz px/m albo użyj kafelka na całą szerokość tekstury."
+            ).format(skipped))
+            if total_faces == 0:
+                return {"CANCELLED"}
         if total_faces == 0:
             self.report({"WARNING"}, _t("Nie znaleziono zaznaczonych face'ów."))
             return {"CANCELLED"}
@@ -328,6 +394,19 @@ class PRST_OT_apply_region(bpy.types.Operator):
             "Nałożono '{0}' ({1}) na {2} face'ów (UV4 nietknięte)."
         ).format(region.name, region.role, total_faces))
         return {"FINISHED"}
+
+    def _apply_at_density(self, context, obj, bm, faces, region, palette, info):
+        if region.role not in {"DIRT", "CRACK"}:
+            return _apply_detail_and_sync(context, obj, bm, faces, region, palette)[0]
+        if region.role == "DIRT":
+            if info and not info.has_dirt and info.is_bf2_static:
+                self.report({"WARNING"}, _t("{0}: materiał '{1}' nie ma slotu Dirt (używam UV2).").format(obj.name, info.name))
+            index, rotation = 2, 0.0
+        else:
+            index, rotation = (info.crack_uv_index() if info else 2), get_settings(context).proj_rotation_deg
+        layer = ensure_uv_layer_bm(bm, index)
+        plan = _uniform_plan(context, palette, region)
+        return sum(len(g) for g in _apply_uniform(context, bm, faces, layer, obj.matrix_world, plan, rotation))
 
 
 class PRST_OT_apply_swatch(bpy.types.Operator):
@@ -423,14 +502,29 @@ class PRST_OT_subdivide_only(bpy.types.Operator):
             self.report({"WARNING"}, _t("Zaznacz płaskie ściany w Edit Mode."))
             return {"CANCELLED"}
 
-        out_faces, _ = subdivide_coplanar_patches(
-            bm,
-            selected,
-            obj.matrix_world,
-            tile_width=reg.world_width * settings.proj_scale_u,
-            tile_height=reg.world_height * settings.proj_scale_v,
-            rotation_deg=settings.proj_rotation_deg,
-        )
+        plan = _uniform_plan(context, pal, reg)
+        if plan is not None:
+            try:
+                patches = split_patches(
+                    bm, selected, obj.matrix_world, plan, settings.proj_rotation_deg,
+                    (settings.proj_offset_u, settings.proj_offset_v),
+                )
+            except TooManyCuts:
+                self.report({"WARNING"}, _t("Kafelek jest za mały na tak dużą ścianę; zmniejsz px/m."))
+                return {"CANCELLED"}
+            out_faces = [f for cells, *_ in patches for f in cells]
+            for face in out_faces:
+                face.select = True
+            bm.select_flush_mode()
+        else:
+            out_faces, _ = subdivide_coplanar_patches(
+                bm,
+                selected,
+                obj.matrix_world,
+                tile_width=reg.world_width * settings.proj_scale_u,
+                tile_height=reg.world_height * settings.proj_scale_v,
+                rotation_deg=settings.proj_rotation_deg,
+            )
         bmesh.update_edit_mesh(obj.data)
         self.report({"INFO"}, _t("Pocięto zaznaczenie na {0} face'ów.").format(len(out_faces)))
         return {"FINISHED"}
