@@ -57,6 +57,10 @@ def tile_items(palette, context):
         (str(index), region.name, region.name, tile_icon(image, region), index)
         for index, region in enumerate(palette.regions)
     ]
+    # An open menu still points at the strings of the last list, so it lives until something really changes.
+    kept = _items.get(palette.texture_key)
+    if kept == items:
+        return kept
     _items[palette.texture_key] = items
     return items
 

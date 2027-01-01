@@ -1,4 +1,4 @@
-# PR Static Texturer 0.6.0
+# PR Static Texturer 0.6.1
 
 **Polski** · [English](README.en.md)
 
