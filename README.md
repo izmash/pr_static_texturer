@@ -1,86 +1,30 @@
-# PR Static Texturer 0.6.2
+# PR Static Texturer
 
 **Polski** · [English](README.en.md)
 
-Teksturowanie statików BF2 / Project Reality kafelkami z trim sheetów i palet
-(Blender 4.2+, testowane na 5.3.1, zgodne z kanałami UV io_scene_bf2).
+Dodatek do Blendera 4.2+ do teksturowania statików Battlefield 2 i Project Reality.
+Znajduje kafelki na teksturze, nakłada je na ściany jednym kliknięciem i pilnuje kanałów UV.
 
-## Układ okna
-Zakładka **UV Editing**: po lewej UV Editor, po prawej widok 3D.
-W obu `N` -> **PR Statics**.
+![Domek oteksturowany dodatkiem](docs/images/house.jpg)
 
-## Język
-Przyciski, opisy i podpowiedzi są po polsku i angielsku. *Auto* wybiera polski, gdy Blender albo system jest po polsku.
-Zmiana: **Edit > Preferences > Add-ons > PR Static Texturer > Język / Language**, działa od razu.
-Angielskie teksty są w `lang/en.json`.
+- **Kafelki:** wykrywanie na trimach i paletach, poprawianie myszą, zapis osobno dla każdej tekstury.
+- **Ściany:** stała skala w pikselach na metr, cięcie dużych ścian bez rozciągania.
+- **Brud i pęknięcia:** ukrywanie jednym przyciskiem.
+- **Detale:** plakaty, znaki i graffiti stawiane kliknięciem.
+- **Sprawdzanie** UV i materiałów przed eksportem.
 
-## Praca z kafelkami (UV Editor)
-1. Wybierz teksturę z listy u góry UV Editora.
-2. **Wykryj wszystkie kafelki** albo **Kafelki z oteksturowanego modelu**.
-3. Popraw przez **Edytuj kafelki**:
+## Dokumentacja
+**[Przewodnik po polsku](https://izmash.github.io/pr_static_texturer/pl/index.html)**: instalacja, pierwsza ściana i rozwiązywanie problemów.
+Opis wszystkich przycisków i kodu jest [po angielsku](https://izmash.github.io/pr_static_texturer/).
 
-| Akcja | Sterowanie |
-|---|---|
-| Dodaj podpowiedziany (zielony) kafelek | klik |
-| Własna ramka | przeciągnij (Shift = bez przyciągania) |
-| Przetnij poziomo / pionowo w miejscu kursora | S / V |
-| Podziel na 2-9 równych pasów / kolumn | 2-9 / Shift+2-9 |
-| Przesuń granicę (razem z sąsiadem) | przeciągnij krawędź |
-| Usuń | X |
-| Dodaj wszystkie podpowiedzi | D |
-| Nałóż na zaznaczone ściany | F |
-| Cofnij / zakończ | Ctrl+Z / Esc lub PPM |
+## Instalacja w skrócie
+1. Zainstaluj [BF2 Blender Tools](https://github.com/marekzajac97/bf2-blender) i dodaj w nim folder moda.
+2. Pobierz to repozytorium jako ZIP i wybierz **Edit > Preferences > Add-ons > Install from Disk…**
+3. Otwórz zakładkę **UV Editing**, naciśnij `N` i wybierz **PR Statics**.
 
-Nazwa, rola i tryb ustawiają się same. Rolę wyznacza końcówka nazwy pliku:
-`_de`/`_deb` = Detail (UV1), `_c` = Base (UV0), `_di` = Dirt (UV2), `_cr` = Crack (UV2/UV3).
-
-Kafelki zapisują się automatycznie **dla tekstury**, nie dla pliku .blend
-(`extensions/.user/user_default/pr_static_texturer/palettes`). Warianty
-`_woodland`, `_snow`, `_desert` itd. korzystają z tych samych kafelków.
-
-## Nakładanie
-Edit Mode, zaznacz ściany, wybierz kafelek, **Nałóż** (lub F w edytorze).
-- *Trim U / Trim V*: pasek powtarza się wzdłuż ściany; "Zachowaj proporcje" pilnuje, żeby się nie rozciągał.
-- *Fit*: kafelek rozciągnięty na zaznaczenie.
-- *Tile + Subdivide*: tnie ścianę na powtórzenia o zadanej szerokości w metrach (dobre na duże ściany).
-
-**Stała skala** (przycisk nad **Nałóż**) daje każdemu kafelkowi tę samą gęstość **px/m** na każdej ścianie, bez względu
-na tryb. Statiki PR mają zwykle około 100 px/m.
-- Ściana większa od kafelka jest cięta na powtórzenia. Kafelki na całą szerokość lub wysokość tekstury powtarzają się
-  w tym kierunku bez cięcia, więc dają mniej trójkątów.
-- Na mniejszej ścianie widać część kafelka od lewego dolnego rogu; przesuniesz ją przez *Offset U / V*.
-- Brud i pęknięcia dostają tę samą skalę. Kolor (`_c`) zostaje bez zmian.
-- Wyłącz ją dla kafelków, które mają wypełnić ścianę: drzwi, okien, szyldów.
-- Zanim wypróbujesz inny kafelek na tej samej ścianie, cofnij poprzedni (Ctrl+Z), bo cięcia zostają.
-
-## Bez brudu i pęknięć
-**Bez _di / Bez _cr / Bez obu** ustawia UV ścian na pustym miejscu tekstury (białe w `_di`,
-przezroczyste w `_cr`), więc warstwa znika bez zmiany materiału. Edit Mode: zaznaczone ściany,
-Object Mode: całe obiekty. Wyczyszczone ściany zostają czyste przy nakładaniu kolejnych kafelków;
-żeby przywrócić brud, nałóż na nie kafelek `_di` / `_cr`. Opcja *Pusty* w synchronizacji UV2 / Crack
-robi to samo automatycznie dla każdej nowej ściany.
-
-## Detal jako osobny plane
-Wybierz kafelek z miniatur lub listy w widoku 3D (nazwę zmienisz w polu pod listą; plakat, znak, graffiti), **Umieść detal jako plane** i kliknij powierzchnię w 3D.
-
-| Akcja | Sterowanie |
-|---|---|
-| Umieść / umieść i kontynuuj | klik / Shift+klik |
-| Rozmiar | Ctrl+kółko |
-| Obrót 90° / 15° | R / Shift+kółko |
-| Koniec | Esc lub PPM |
-
-Plane jest przycięty do widocznej części kafelka. Klik ignoruje wcześniej postawione detale,
-a detal położony na innym dostaje większy odstęp, żeby nie migotał.
-Rozmiar wynika z pikseli kafelka i gęstości **px/m** (statiki PR: zwykle około 100).
-- `_cr`: osobny plane z materiałem *Base* + Alpha Test, wycięty według alfy.
-- `_di`: łatka skopiowana ze ściany z podmienionym UV brudu, bo `_di` nie ma alfy i tylko mnoży kolor ściany.
-  Materiał ściany musi mieć tę teksturę w slocie Dirt.
-
-Detale powstają bez UV4 (lightmapy).
-
-Obrót, offset, skala i synchronizacja UV0/UV2/UV3 są w widoku 3D. UV4 (lightmapa) nie jest ruszane.
-Dla małych propów: panel **Color Swatches**.
+## Dla programistów
+Styl kodu, układ projektu i budowanie dokumentacji opisuje
+[Working on the code](https://izmash.github.io/pr_static_texturer/contributing.html).
 
 ## Licencja
 

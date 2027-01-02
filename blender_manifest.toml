@@ -1,8 +1,8 @@
 schema_version = "1.0.0"
 id = "pr_static_texturer"
-version = "0.6.2"
+version = "0.6.3"
 name = "PR Static Texturer"
-tagline = "TrenchBroom-style trim sheet and synced multi-UV texturing for BF2/Project Reality StaticMeshes"
+tagline = "Trim sheet texturing for BF2 and Project Reality statics"
 maintainer = "Project Reality Static Tooling"
 type = "add-on"
 
@@ -17,3 +17,13 @@ platforms = ["windows-x64", "windows-arm64", "macos-arm64", "linux-x64"]
 
 [permissions]
 files = "Load and save palette region JSON files"
+
+[build]
+paths_exclude_pattern = [
+  "__pycache__/",
+  "/.git/",
+  "/.github/",
+  "/docs/",
+  "/*.zip",
+  "/pyproject.toml",
+]
