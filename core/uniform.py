@@ -1,92 +1,210 @@
-"""One texel density (px/m) for every tile: walls larger than a tile are cut, never stretched."""
+"""One texture scale for all tiles.
+
+Every tile gets the same number of pixels per metre. A wall larger than its
+tile is cut, never stretched.
+"""
 
 import math
-from typing import NamedTuple, Tuple
+from typing import NamedTuple
 
-from .palette_store import resolve_region_bounds_with_padding
-from .subdivide import _bisect_face_set
-from .uv_math import average_world_normal, compute_face_basis, group_coplanar_faces, project_faces_bounds
+import bmesh
+from mathutils import Matrix
 
-MAX_CUTS = 256  # per wall and axis
-MAX_CELLS = 4000  # per wall
+from .palette_store import Rect, inset_rect, spans_texture
+from .subdivide import cut_wall
+from .uv_math import (
+    Faces,
+    FlatPatch,
+    average_world_normal,
+    compute_face_basis,
+    group_coplanar_faces,
+    measure_extent,
+)
+
+WHOLE_TEXTURE: Rect = (0.0, 0.0, 1.0, 1.0)
+
+MAX_CUTS_PER_WALL_AXIS = 256
+MAX_TILES_PER_WALL = 4000
+MIN_TILE_METRES = 1e-3
+
+
+class TooManyCutsError(Exception):
+    """The tile is so small that a wall would fall into thousands of parts."""
 
 
 class TilePlan(NamedTuple):
-    rect: Tuple[float, float, float, float]
-    size: Tuple[float, float]  # metres covered by rect
-    wrap: Tuple[bool, bool]  # the texture repeats along this axis by itself, so no cuts are needed
+    """Size of a tile in the world.
+
+    Attributes:
+        rect: Part of the texture used by the tile.
+        size: Width and height covered by that part, in metres.
+        repeats: For U and V, whether the texture repeats by itself, so the
+            wall needs no cuts in that direction.
+    """
+
+    rect: Rect
+    size: tuple[float, float]
+    repeats: tuple[bool, bool]
 
 
-class TooManyCuts(Exception):
-    pass
+def plan_tile(
+    rect: Rect,
+    texture_size: tuple[int, int],
+    pixels_per_metre: float,
+    fit_mode: str = "FIT",
+    padding: float = 0.0,
+    scale: tuple[float, float] = (1.0, 1.0),
+) -> TilePlan:
+    """Work out how large a tile is at the common scale.
 
-
-def tile_plan(bounds, tex_size, px_per_m, fit_mode="FIT", padding=0.0, scale=(1.0, 1.0)) -> TilePlan:
-    u0, v0, u1, v1 = bounds
-    wrap_u = fit_mode == "TRIM_U" or (u0 <= 0.02 and u1 >= 0.98)
-    wrap_v = fit_mode == "TRIM_V" or (v0 <= 0.02 and v1 >= 0.98)
-    pu0, pv0, pu1, pv1 = resolve_region_bounds_with_padding(u0, v0, u1, v1, padding=padding)
-    if wrap_u:
-        pu0, pu1 = 0.0, 1.0
-    if wrap_v:
-        pv0, pv1 = 0.0, 1.0
+    Args:
+        rect: Bounds of the tile.
+        texture_size: Width and height of the texture in pixels.
+        pixels_per_metre: The common scale.
+        fit_mode: Fit mode of the tile; strips repeat along their length.
+        padding: Inset of the tile in directions in which it is cut.
+        scale: Extra size set by the user.
+    """
+    repeats_u = fit_mode == "TRIM_U" or spans_texture(rect[0], rect[2])
+    repeats_v = fit_mode == "TRIM_V" or spans_texture(rect[1], rect[3])
+    u0, v0, u1, v1 = inset_rect(rect, padding)
+    if repeats_u:
+        u0, u1 = 0.0, 1.0
+    if repeats_v:
+        v0, v1 = 0.0, 1.0
+    width = (u1 - u0) * texture_size[0] / pixels_per_metre * scale[0]
+    height = (v1 - v0) * texture_size[1] / pixels_per_metre * scale[1]
     return TilePlan(
-        (pu0, pv0, pu1, pv1),
-        (
-            max(1e-3, (pu1 - pu0) * tex_size[0] / px_per_m * scale[0]),
-            max(1e-3, (pv1 - pv0) * tex_size[1] / px_per_m * scale[1]),
-        ),
-        (wrap_u, wrap_v),
+        (u0, v0, u1, v1),
+        (max(MIN_TILE_METRES, width), max(MIN_TILE_METRES, height)),
+        (repeats_u, repeats_v),
     )
 
 
-def _cuts(low, high, anchor, size):
-    """Tile borders strictly inside low..high."""
-    first = math.floor((low - anchor) / size) + 1
-    last = math.ceil((high - anchor) / size) - 1
-    return [anchor + i * size for i in range(first, last + 1)]
+def _tile_borders(
+    low: float, high: float, anchor: float, metres: float
+) -> list[float]:
+    """Return tile borders lying strictly between low and high."""
+    first = math.floor((low - anchor) / metres) + 1
+    last = math.ceil((high - anchor) / metres) - 1
+    return [anchor + i * metres for i in range(first, last + 1)]
 
 
-def split_patches(bm, faces, world_matrix, plan, rotation_deg=0.0, offset=(0.0, 0.0), cut=True):
-    """Flat patches as (faces, u_axis, v_axis, anchor). Raises TooManyCuts before anything is changed."""
-    todo = []
-    for patch in group_coplanar_faces(faces, world_matrix):
-        u_axis, v_axis, _ = compute_face_basis(average_world_normal(patch, world_matrix), rotation_deg=rotation_deg)
-        low_u, low_v, high_u, high_v = project_faces_bounds(patch, world_matrix, u_axis, v_axis)
-        anchor = (low_u - offset[0] * plan.size[0], low_v - offset[1] * plan.size[1])
-        spans = ((low_u, high_u), (low_v, high_v))
-        counts = [
-            0 if plan.wrap[i] or not cut else (spans[i][1] - spans[i][0]) / plan.size[i] for i in (0, 1)
-        ]
-        if max(counts) > MAX_CUTS or (counts[0] + 1) * (counts[1] + 1) > MAX_CELLS:
-            raise TooManyCuts
-        cuts = [
-            [] if plan.wrap[i] or not cut else _cuts(*spans[i], anchor[i], plan.size[i]) for i in (0, 1)
-        ]
-        todo.append((patch, u_axis, v_axis, anchor, spans, cuts))
-
-    inverse = world_matrix.inverted_safe()
-    out = []
-    for patch, u_axis, v_axis, anchor, spans, cuts in todo:
-        cells = set(patch)
-        for axis, (low, high), positions in zip((u_axis, v_axis), spans, cuts):
-            cells = _bisect_face_set(bm, cells, world_matrix, inverse, axis, positions, low, high)
-        out.append(([f for f in cells if f.is_valid], u_axis, v_axis, anchor))
-    return out
+def _check_tile_count(
+    plan: TilePlan, limits: tuple[tuple[float, float], ...]
+) -> None:
+    tiles_u, tiles_v = (
+        0.0 if repeats else (high - low) / metres
+        for repeats, metres, (low, high) in zip(
+            plan.repeats, plan.size, limits, strict=True
+        )
+    )
+    if (
+        max(tiles_u, tiles_v) > MAX_CUTS_PER_WALL_AXIS
+        or (tiles_u + 1) * (tiles_v + 1) > MAX_TILES_PER_WALL
+    ):
+        raise TooManyCutsError
 
 
-def write_uv(faces, uv_layer, world_matrix, plan, u_axis, v_axis, anchor):
+def find_walls(
+    faces: Faces,
+    world_matrix: Matrix,
+    plan: TilePlan,
+    rotation_deg: float = 0.0,
+    offset: tuple[float, float] = (0.0, 0.0),
+) -> list[FlatPatch]:
+    """Split faces into flat walls and place the first tile on each.
+
+    Args:
+        faces: Faces to texture.
+        world_matrix: World matrix of the object.
+        plan: Tile from :func:`plan_tile`.
+        rotation_deg: Rotation of the texture on the wall.
+        offset: Shift of the texture, in tiles.
+    """
+    walls = []
+    for wall in group_coplanar_faces(faces, world_matrix):
+        u_axis, v_axis, _ = compute_face_basis(
+            average_world_normal(wall, world_matrix), rotation_deg
+        )
+        extent = measure_extent(wall, world_matrix, u_axis, v_axis)
+        anchor = (
+            extent.u_min - offset[0] * plan.size[0],
+            extent.v_min - offset[1] * plan.size[1],
+        )
+        walls.append(FlatPatch(wall, u_axis, v_axis, anchor))
+    return walls
+
+
+def cut_walls(
+    bm: bmesh.types.BMesh,
+    walls: list[FlatPatch],
+    world_matrix: Matrix,
+    plan: TilePlan,
+) -> list[FlatPatch]:
+    """Cut walls along the borders of their tiles.
+
+    Raises:
+        TooManyCutsError: A wall needs too many cuts. The mesh is unchanged.
+    """
+    limits_of_walls = []
+    for wall in walls:
+        extent = measure_extent(
+            wall.faces, world_matrix, wall.u_axis, wall.v_axis
+        )
+        limits = ((extent.u_min, extent.u_max), (extent.v_min, extent.v_max))
+        _check_tile_count(plan, limits)
+        limits_of_walls.append(limits)
+
+    result = []
+    for wall, limits in zip(walls, limits_of_walls, strict=True):
+        pieces = set(wall.faces)
+        for i, direction in enumerate((wall.u_axis, wall.v_axis)):
+            if plan.repeats[i]:
+                continue
+            borders = _tile_borders(*limits[i], wall.anchor[i], plan.size[i])
+            pieces = cut_wall(
+                bm, pieces, world_matrix, direction, borders, limits[i]
+            )
+        result.append(wall._replace(faces=list(pieces)))
+    return result
+
+
+def _tile_parts(positions: list[float], repeats: bool) -> list[float]:
+    """Turn positions counted in tiles into positions inside one tile."""
+    if repeats:
+        return positions
+    tile = math.floor(0.5 * (min(positions) + max(positions)))
+    return [min(1.0, max(0.0, position - tile)) for position in positions]
+
+
+def write_uniform_uv(
+    wall: FlatPatch,
+    uv_layer: bmesh.types.BMLayerItem,
+    world_matrix: Matrix,
+    plan: TilePlan,
+) -> None:
+    """Write UVs of a wall at the common scale."""
     u0, v0, u1, v1 = plan.rect
-    low = (u0, v0)
-    extent = (u1 - u0, v1 - v0)
-    for face in faces:
+    for face in wall.faces:
         points = [world_matrix @ loop.vert.co for loop in face.loops]
-        uvs = []
-        for i, axis in enumerate((u_axis, v_axis)):
-            t = [(p.dot(axis) - anchor[i]) / plan.size[i] for p in points]
-            if not plan.wrap[i]:
-                cell = math.floor(0.5 * (min(t) + max(t)))
-                t = [min(1.0, max(0.0, x - cell)) for x in t]
-            uvs.append([low[i] + x * extent[i] for x in t])
-        for loop, u, v in zip(face.loops, *uvs):
-            loop[uv_layer].uv = (u, v)
+        parts_u, parts_v = (
+            _tile_parts(
+                [(point.dot(direction) - anchor) / metres for point in points],
+                repeats,
+            )
+            for direction, anchor, metres, repeats in zip(
+                (wall.u_axis, wall.v_axis),
+                wall.anchor,
+                plan.size,
+                plan.repeats,
+                strict=True,
+            )
+        )
+        for loop, part_u, part_v in zip(
+            face.loops, parts_u, parts_v, strict=True
+        ):
+            loop[uv_layer].uv = (
+                u0 + part_u * (u1 - u0),
+                v0 + part_v * (v1 - v0),
+            )

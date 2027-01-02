@@ -1,1 +1,1 @@
-"""Pure Python core helpers for PR Static Texturer."""
+"""Logic behind the operators: UV maths, tiles, textures and translation."""

@@ -1,0 +1,41 @@
+# Code style of the project: PEP 8, PEP 257 and PEP 484.
+# Check it with:  ruff check .  and  ruff format --check .
+
+[tool.ruff]
+line-length = 79
+target-version = "py311"  # Blender 4.2
+
+[tool.ruff.format]
+docstring-code-format = true
+
+[tool.ruff.lint]
+select = [
+    "ANN",   # type hints (PEP 484)
+    "B",     # likely bugs
+    "BLE",   # blind except
+    "C90",   # complexity
+    "D",     # docstrings (PEP 257)
+    "E",     # PEP 8 errors
+    "F",     # unused and undefined names
+    "I",     # order of imports
+    "N",     # names (PEP 8)
+    "PLR",   # function size
+    "RUF100",
+    "SIM",   # simpler code
+    "UP",    # modern syntax
+    "W",     # PEP 8 warnings
+]
+ignore = [
+    "ANN401",   # Any is right for values read from JSON
+    "N801",     # Blender requires names such as PRST_OT_apply_region
+    "PLR0911",  # early returns keep operators flat
+    "PLR0913",  # geometry helpers need their arguments
+    "PLR0917",
+    "PLR2004",  # array shapes and pixel offsets are clear in place
+]
+
+[tool.ruff.lint.pycodestyle]
+max-doc-length = 79
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"

@@ -192,8 +192,6 @@
  "OK ({0} obiektów){1}": "OK ({0} objects){1}",
  "Zaznacz przynajmniej jedną siatkę (Mesh).": "Select at least one mesh.",
  "Problemy ({0}): ": "Problems ({0}): ",
- "{0}: brak {1} (można wygenerować przy eksporcie)": "{0}: no {1} (can be generated on export)",
- "{0}: brak przypisanych materiałów": "{0}: no materials assigned",
  "{0}: możliwy duplikat materiału '{1}' / '{2}'": "{0}: possible duplicate material '{1}' / '{2}'",
  "{0}/{1}: niepoprawna kombinacja map ({2})": "{0}/{1}: invalid map combination ({2})",
  "{0}/{1}: brak warstwy {2}": "{0}/{1}: missing layer {2}",

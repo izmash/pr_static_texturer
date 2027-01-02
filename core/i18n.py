@@ -1,72 +1,129 @@
-"""Polish / English texts. Polish is the source, lang/en.json holds the English versions.
+"""Polish and English texts of the interface.
 
-Labels and tooltips are read by Blender only while a class is registered, so register_class() puts them
-in the current language. Everything drawn or reported later goes through _t().
+Polish is the source language and ``lang/en.json`` maps every Polish text
+to its English version. Blender reads labels and tooltips only while a class
+is registered, so :func:`register_class` translates them at that moment.
+Everything drawn or reported later goes through :func:`translate`.
 """
 
+import ctypes
 import json
 import os
+from collections.abc import Iterable, Sequence
 from pathlib import Path
+from typing import Any
 
 import bpy
 
 LANGUAGES = ("pl", "en")
-_FILE = Path(__file__).resolve().parents[1] / "lang" / "en.json"
+ENGLISH_FILE = Path(__file__).resolve().parents[1] / "lang" / "en.json"
+
+_PRIMARY_LANGUAGE_MASK = 0x3FF
+_WINDOWS_POLISH = 0x15
+_TRANSLATED_ATTRIBUTES = ("bl_label", "bl_description")
+_TRANSLATED_KEYWORDS = ("name", "description")
+
 _language = "pl"
-_table = {}
+_english_by_polish: dict[str, str] = {}
 
 
-def _system():
-    """Polish when Blender or the system is in Polish, English otherwise."""
+def _system_language() -> str:
+    """Return pl when Blender or the system is in Polish, otherwise en."""
     if (bpy.app.translations.locale or "").startswith("pl"):
         return "pl"
     try:
-        import ctypes
-        return "pl" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x15 else "en"
-    except (AttributeError, OSError):
-        return "pl" if os.environ.get("LANG", "").lower().startswith("pl") else "en"
+        language_id = ctypes.windll.kernel32.GetUserDefaultUILanguage()
+    except (AttributeError, OSError):  # not Windows
+        is_polish = os.environ.get("LANG", "").lower().startswith("pl")
+    else:
+        is_polish = language_id & _PRIMARY_LANGUAGE_MASK == _WINDOWS_POLISH
+    return "pl" if is_polish else "en"
 
 
-def resolve(choice):
-    return choice if choice in LANGUAGES else _system()
+def resolve_language(choice: str) -> str:
+    """Turn a choice from the preferences into pl or en."""
+    return choice if choice in LANGUAGES else _system_language()
 
 
-def language():
+def current_language() -> str:
+    """Return the language in use: pl or en."""
     return _language
 
 
-def set_language(choice):
-    global _language, _table
-    _language = resolve(choice)
-    _table = json.loads(_FILE.read_text("utf-8")) if _language == "en" else {}
+def set_language(choice: str) -> None:
+    """Switch the language of texts translated from now on.
+
+    Args:
+        choice: pl, en, or anything else to follow the system.
+    """
+    global _language, _english_by_polish
+    _language = resolve_language(choice)
+    _english_by_polish = {}
+    if _language == "en":
+        _english_by_polish = json.loads(ENGLISH_FILE.read_text("utf-8"))
 
 
-def _t(text):
-    return _table.get(text, text)
+def translate(text: str) -> str:
+    """Return a Polish source text in the current language."""
+    return _english_by_polish.get(text, text)
 
 
-def _items(items):
-    return [(item[0], _t(item[1]), _t(item[2]), *item[3:]) for item in items]
+def _translate_enum_items(items: Iterable[Sequence[Any]]) -> list[tuple]:
+    return [
+        (identifier, translate(name), translate(description), *rest)
+        for identifier, name, description, *rest in items
+    ]
 
 
-def _localize(cls):
-    # The Polish originals are kept, so the language can be changed any number of times.
-    source = cls.__dict__.get("_prst_source")
-    if source is None:
-        texts = {k: cls.__dict__[k] for k in ("bl_label", "bl_description") if k in cls.__dict__}
-        props = {k: dict(p.keywords) for k, p in cls.__annotations__.items() if hasattr(p, "keywords")}
-        source = cls._prst_source = (texts, props)
-    for key, text in source[0].items():
-        setattr(cls, key, _t(text))
-    for name, keywords in source[1].items():
-        target = cls.__annotations__[name].keywords
-        for key in ("name", "description"):
-            if key in keywords:
-                target[key] = _t(keywords[key])
-        if isinstance(keywords.get("items"), (list, tuple)):
-            target["items"] = _items(keywords["items"])
+def _source_texts(cls: type) -> tuple[dict[str, str], dict[str, dict]]:
+    """Return the Polish texts of a class as they stand in its source.
+
+    They are remembered on the class, so the language can be changed any
+    number of times.
+    """
+    remembered = cls.__dict__.get("_prst_source")
+    if remembered is not None:
+        return remembered
+    attributes = {
+        name: cls.__dict__[name]
+        for name in _TRANSLATED_ATTRIBUTES
+        if name in cls.__dict__
+    }
+    keywords = {
+        name: dict(declaration.keywords)
+        for name, declaration in cls.__annotations__.items()
+        if hasattr(declaration, "keywords")
+    }
+    cls._prst_source = (attributes, keywords)
+    return cls._prst_source
 
 
-def register_class(cls):
-    _localize(cls)
+def _translate_class(cls: type) -> None:
+    attributes, keywords_by_property = _source_texts(cls)
+    for name, text in attributes.items():
+        setattr(cls, name, translate(text))
+    for property_name, source in keywords_by_property.items():
+        keywords = cls.__annotations__[property_name].keywords
+        for name in _TRANSLATED_KEYWORDS:
+            if name in source:
+                keywords[name] = translate(source[name])
+        if isinstance(source.get("items"), (list, tuple)):
+            keywords["items"] = _translate_enum_items(source["items"])
+
+
+def register_class(cls: type) -> None:
+    """Register a Blender class with its texts in the current language."""
+    _translate_class(cls)
     bpy.utils.register_class(cls)
+
+
+def register_classes(classes: Iterable[type]) -> None:
+    """Register Blender classes in the given order."""
+    for cls in classes:
+        register_class(cls)
+
+
+def unregister_classes(classes: Sequence[type]) -> None:
+    """Unregister Blender classes in the reverse order."""
+    for cls in reversed(classes):
+        bpy.utils.unregister_class(cls)

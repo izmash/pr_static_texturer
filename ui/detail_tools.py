@@ -1,47 +1,83 @@
-"""Dirt / Crack buttons shared by the UV Editor and 3D View sidebars."""
+"""Controls shared by the sidebars of the UV Editor and the 3D View."""
 
-from ..core.i18n import _t
+import bpy
+
+from ..core.i18n import translate
 from ..core.library import current_palette
-from ..operators.ops_decal import PRST_OT_place_detail
-from ..properties import get_settings
+from ..operators.ops_decal import is_placing
+from ..properties import PRStaticTexturerSettings, get_settings
 from .uv_overlay import state
 
 
-def draw_uniform_scale(layout, settings):
+def draw_uniform_scale(
+    layout: bpy.types.UILayout, settings: PRStaticTexturerSettings
+) -> None:
+    """Draw the switch and the value of the common texture scale."""
     row = layout.row(align=True)
     row.prop(settings, "uniform_scale", toggle=True, icon="FIXED_SIZE")
-    sub = row.row(align=True)
-    sub.active = settings.uniform_scale
-    sub.prop(settings, "tile_px_per_m")
+    value = row.row(align=True)
+    value.active = settings.uniform_scale
+    value.prop(settings, "tile_px_per_m")
 
 
-def draw_detail_tools(layout, context):
-    settings = get_settings(context)
-    col = layout.column(align=True)
-    col.label(text=_t("Bez brudu / pęknięć (puste UV)"))
-    row = col.row(align=True)
-    row.operator("prst.clear_detail_maps", text=_t("Bez _di")).layers = "DIRT"
-    row.operator("prst.clear_detail_maps", text=_t("Bez _cr")).layers = "CRACK"
-    row.operator("prst.clear_detail_maps", text=_t("Bez obu"), icon="X").layers = "BOTH"
+def draw_detail_tools(
+    layout: bpy.types.UILayout, context: bpy.types.Context
+) -> None:
+    """Draw the tools for hiding overlays and placing details."""
+    _draw_clear_buttons(layout)
+    _draw_detail_picker(layout, context)
+    _draw_place_button(layout, get_settings(context))
 
+
+def _draw_clear_buttons(layout: bpy.types.UILayout) -> None:
+    column = layout.column(align=True)
+    column.label(text=translate("Bez brudu / pęknięć (puste UV)"))
+    row = column.row(align=True)
+    for layers, text, icon in (
+        ("DIRT", "Bez _di", "NONE"),
+        ("CRACK", "Bez _cr", "NONE"),
+        ("BOTH", "Bez obu", "X"),
+    ):
+        operator = row.operator(
+            "prst.clear_detail_maps", text=translate(text), icon=icon
+        )
+        operator.layers = layers
+
+
+def _draw_detail_picker(
+    layout: bpy.types.UILayout, context: bpy.types.Context
+) -> None:
     palette = current_palette(context)
-    # Tile edges move on every mouse event in the tile editor, thumbnails would be rebuilt each time.
-    if palette is not None and not state.active and 0 <= palette.active_region_index < len(palette.regions):
-        col = layout.column(align=True)
-        col.label(text=palette.regions[palette.active_region_index].name, icon="IMAGE_DATA")
-        col.template_icon_view(palette, "tile", show_labels=True, scale=6.0, scale_popup=5.0)
-
-    active = PRST_OT_place_detail.running is not None
-    col = layout.column(align=True)
-    big = col.row()
-    big.scale_y = 1.4
-    big.operator(
-        "prst.place_detail",
-        text=_t("Kliknij powierzchnię w 3D (Esc)") if active else _t("Umieść detal jako plane"),
-        icon="RESTRICT_SELECT_OFF" if active else "MESH_PLANE",
-        depress=active,
+    # In the tile editor borders move with the mouse, and every move would
+    # render the thumbnails again.
+    if palette is None or state.active:
+        return
+    region = palette.active_region()
+    if region is None:
+        return
+    column = layout.column(align=True)
+    column.label(text=region.name, icon="IMAGE_DATA")
+    column.template_icon_view(
+        palette, "tile", show_labels=True, scale=6.0, scale_popup=5.0
     )
-    row = col.row(align=True)
+
+
+def _draw_place_button(
+    layout: bpy.types.UILayout, settings: PRStaticTexturerSettings
+) -> None:
+    column = layout.column(align=True)
+    button = column.row()
+    button.scale_y = 1.4
+    if is_placing():
+        text = translate("Kliknij powierzchnię w 3D (Esc)")
+        icon = "RESTRICT_SELECT_OFF"
+    else:
+        text = translate("Umieść detal jako plane")
+        icon = "MESH_PLANE"
+    button.operator(
+        "prst.place_detail", text=text, icon=icon, depress=is_placing()
+    )
+    row = column.row(align=True)
     row.prop(settings, "decal_px_per_m")
     row.prop(settings, "decal_offset")
-    col.prop(settings, "decal_mode", text="")
+    column.prop(settings, "decal_mode", text="")

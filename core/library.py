@@ -1,54 +1,90 @@
-"""Per-texture region library shared by all .blend files, plus palette lookup."""
+"""Tile library: one JSON file per texture, shared by all .blend files.
+
+A *palette* holds the tiles of one texture inside a scene. The library keeps
+the same tiles on disk, so every scene that uses the texture gets them.
+"""
+
+from __future__ import annotations
 
 import os
 import re
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Any
 
 import bpy
 
 from .palette_store import layout_key, load_palette_json, save_palette_json
 
-_pending_scenes = set()
+if TYPE_CHECKING:
+    from ..properties import PRPaletteEntry, PRStaticTexturerSettings
+
+SAVE_DELAY_SECONDS = 1.0
+
+_scenes_to_save: set[str] = set()
+
+
+def _log(message: str) -> None:
+    print(f"[PR Static Texturer] {message}")
 
 
 def library_dir() -> str:
+    """Return the folder of the tile library, creating it when needed."""
     package = __package__.rpartition(".")[0]
     try:
-        return bpy.utils.extension_path_user(package, path="palettes", create=True)
-    except (ValueError, AttributeError):
-        path = os.path.join(bpy.utils.user_resource("CONFIG"), "pr_static_texturer")
+        return bpy.utils.extension_path_user(
+            package, path="palettes", create=True
+        )
+    except (ValueError, AttributeError):  # installed as a legacy add-on
+        config_dir = bpy.utils.user_resource("CONFIG")
+        path = os.path.join(config_dir, "pr_static_texturer")
         os.makedirs(path, exist_ok=True)
         return path
 
 
 def library_path(texture_key: str) -> str:
+    """Return the library file of a texture."""
     stem = os.path.splitext(layout_key(texture_key))[0]
-    return os.path.join(library_dir(), re.sub(r"[^\w\-.]", "_", stem) + ".json")
+    file_name = re.sub(r"[^\w\-.]", "_", stem) + ".json"
+    return os.path.join(library_dir(), file_name)
 
 
-def fill_regions(palette, regions) -> None:
+def _modification_stamp(path: str) -> str:
+    return str(os.stat(path).st_mtime_ns)
+
+
+def fill_regions(
+    palette: PRPaletteEntry, regions: Iterable[dict[str, Any]]
+) -> None:
+    """Replace the tiles of a palette with tiles stored as dictionaries."""
     palette.regions.clear()
-    for data in regions:
-        reg = palette.regions.add()
-        for key, value in data.items():
-            setattr(reg, key, value)
+    for values in regions:
+        region = palette.regions.add()
+        for name, value in values.items():
+            setattr(region, name, value)
     palette.active_region_index = 0
 
 
-def save_to_library(palette) -> None:
+def save_to_library(palette: PRPaletteEntry) -> None:
+    """Write the tiles of a palette to the library.
+
+    Errors go to the console, because a failed save must not stop the tool
+    that changed the tiles.
+    """
     path = library_path(palette.texture_key)
+    regions = [region.to_dict() for region in palette.regions]
     try:
-        save_palette_json(path, palette.texture_key, [r.to_dict() for r in palette.regions])
-        palette.lib_stamp = str(os.stat(path).st_mtime_ns)
-    except OSError as exc:
-        print(f"[PR Static Texturer] cannot save {path}: {exc}")
+        save_palette_json(path, palette.texture_key, regions)
+        palette.lib_stamp = _modification_stamp(path)
+    except OSError as error:
+        _log(f"cannot save {path}: {error}")
 
 
-def sync_from_library(palette) -> None:
-    """Load the library version if it changed since this .blend last saw it."""
+def sync_from_library(palette: PRPaletteEntry) -> None:
+    """Load the library tiles if they changed since this scene read them."""
     path = library_path(palette.texture_key)
     try:
-        stamp = str(os.stat(path).st_mtime_ns)
-    except OSError:
+        stamp = _modification_stamp(path)
+    except OSError:  # not in the library yet
         if len(palette.regions):
             save_to_library(palette)
         return
@@ -56,67 +92,84 @@ def sync_from_library(palette) -> None:
         return
     try:
         _, regions = load_palette_json(path)
-    except (OSError, ValueError) as exc:
-        print(f"[PR Static Texturer] cannot read {path}: {exc}")
+    except (OSError, ValueError) as error:
+        _log(f"cannot read {path}: {error}")
         return
     fill_regions(palette, regions)
     palette.lib_stamp = stamp
 
 
-def find_palette(settings, image_or_name):
-    name = image_or_name
-    if not isinstance(name, str):
-        name = image_or_name.filepath or image_or_name.name
-    key = layout_key(name)
-    for index, pal in enumerate(settings.palettes):
-        if layout_key(pal.texture_key) == key:
-            return index, pal
+def _texture_name(image_or_name: bpy.types.Image | str) -> str:
+    if isinstance(image_or_name, str):
+        return image_or_name
+    return image_or_name.filepath or image_or_name.name
+
+
+def find_palette(
+    settings: PRStaticTexturerSettings, image_or_name: bpy.types.Image | str
+) -> tuple[int, PRPaletteEntry | None]:
+    """Find the palette of a texture.
+
+    Returns:
+        Index and palette, or ``(-1, None)`` when the scene has none.
+    """
+    key = layout_key(_texture_name(image_or_name))
+    for index, palette in enumerate(settings.palettes):
+        if layout_key(palette.texture_key) == key:
+            return index, palette
     return -1, None
 
 
-def palette_for(context, image_or_name):
-    """Find or create the palette of a texture, make it active and load saved tiles."""
+def palette_for(
+    context: bpy.types.Context, image_or_name: bpy.types.Image | str
+) -> PRPaletteEntry:
+    """Activate the palette of a texture and load its saved tiles.
+
+    The palette is created when the scene does not have it yet.
+    """
     settings = context.scene.pr_static_texturer
-    image = None if isinstance(image_or_name, str) else image_or_name
-    name = image_or_name if image is None else (image.filepath or image.name)
-    index, pal = find_palette(settings, name)
-    if pal is None:
-        pal = settings.palettes.add()
-        pal.texture_key = layout_key(name)
+    index, palette = find_palette(settings, image_or_name)
+    if palette is None:
+        palette = settings.palettes.add()
+        palette.texture_key = layout_key(_texture_name(image_or_name))
         index = len(settings.palettes) - 1
     settings.active_palette_index = index
-    if image is not None and image.size[0]:
-        pal.tex_w, pal.tex_h = image.size[0], image.size[1]
-    sync_from_library(pal)
-    return pal
+    if not isinstance(image_or_name, str) and image_or_name.size[0]:
+        palette.tex_w, palette.tex_h = image_or_name.size
+    sync_from_library(palette)
+    return palette
 
 
-def current_palette(context):
-    """Palette of the texture shown in the UV editor, otherwise the active one."""
+def current_palette(context: bpy.types.Context) -> PRPaletteEntry | None:
+    """Return the palette of the texture in the UV Editor or the active one."""
     settings = context.scene.pr_static_texturer
     space = context.space_data
-    if space is not None and space.type == "IMAGE_EDITOR" and space.image is not None:
-        index, pal = find_palette(settings, space.image)
-        if pal is not None:
-            return pal
-    index = settings.active_palette_index
-    return settings.palettes[index] if 0 <= index < len(settings.palettes) else None
+    if space is not None and space.type == "IMAGE_EDITOR" and space.image:
+        _, palette = find_palette(settings, space.image)
+        if palette is not None:
+            return palette
+    return settings.active_palette()
 
 
-def _flush():
-    for name in list(_pending_scenes):
-        scene = bpy.data.scenes.get(name)
-        if scene is not None:
-            settings = scene.pr_static_texturer
-            index = settings.active_palette_index
-            if 0 <= index < len(settings.palettes):
-                save_to_library(settings.palettes[index])
-    _pending_scenes.clear()
-    return None
+def _save_waiting_scenes() -> None:
+    for scene_name in _scenes_to_save:
+        scene = bpy.data.scenes.get(scene_name)
+        if scene is None:
+            continue
+        palette = scene.pr_static_texturer.active_palette()
+        if palette is not None:
+            save_to_library(palette)
+    _scenes_to_save.clear()
 
 
-def schedule_save(scene) -> None:
-    """Debounced save for edits made through panel fields."""
-    _pending_scenes.add(scene.name)
-    if not bpy.app.timers.is_registered(_flush):
-        bpy.app.timers.register(_flush, first_interval=1.0)
+def schedule_save(scene: bpy.types.Scene) -> None:
+    """Save the active palette soon.
+
+    Panel fields change many times while the user drags them, so the save
+    waits a moment and covers all changes at once.
+    """
+    _scenes_to_save.add(scene.name)
+    if not bpy.app.timers.is_registered(_save_waiting_scenes):
+        bpy.app.timers.register(
+            _save_waiting_scenes, first_interval=SAVE_DELAY_SECONDS
+        )

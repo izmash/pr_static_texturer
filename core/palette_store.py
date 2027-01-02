@@ -1,193 +1,228 @@
-"""JSON storage for irregular BF2 texture palette / trim sheet regions."""
+"""Tiles of a texture as plain dictionaries and JSON files.
+
+Rectangles are ``(u0, v0, u1, v1)`` in UV space, with V growing upwards.
+"""
 
 import json
 import os
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from collections.abc import Iterable
+from typing import Any
+
+import bpy
+
+Rect = tuple[float, float, float, float]
+Color = tuple[float, float, float]
 
 FORMAT_VERSION = 1
 VALID_ROLES = ("DETAIL", "BASE", "DIRT", "CRACK")
 VALID_FIT_MODES = ("FIT", "TRIM_U", "TRIM_V", "TILE_SUBDIVIDE")
+DEFAULT_COLOR = (0.75, 0.75, 0.75)
+MAX_PADDING = 0.45
 
-# Map variants reuse the layout of the base texture, so they share one region list.
-VARIANT_SUFFIXES = ("woodland", "snow", "winter", "desert", "urban", "arid", "night")
+# Map variants have the layout of the base texture, so they share its tiles.
+VARIANT_SUFFIXES = (
+    "woodland",
+    "snow",
+    "winter",
+    "desert",
+    "urban",
+    "arid",
+    "night",
+)
+COLOR_MAP_BY_NORMAL_MAP = {"deb": "de", "crb": "cr"}
 ROLE_BY_SUFFIX = {"de": "DETAIL", "c": "BASE", "di": "DIRT", "cr": "CRACK"}
+FALLBACK_TEXTURE_KEY = "palette.dds"
+
+# A tile this close to both borders of the texture covers its whole span.
+BORDER_TOLERANCE = 0.02
+MAX_STRIP_THICKNESS = 0.85
+
+_COLOR_SAMPLES_PER_AXIS = 8
+
+
+def clamp(value: float, low: float, high: float) -> float:
+    """Return the value limited to the range low..high."""
+    return max(low, min(high, value))
 
 
 def layout_key(filepath: str) -> str:
-    """'.../XP2_usa_01_deb_woodland.dds' -> 'xp2_usa_01_de.dds'."""
-    base = os.path.basename((filepath or "").replace("\\", "/")).strip().lower()
-    base = re.sub(r"\.\d{3}$", "", base)
-    tokens = os.path.splitext(base)[0].split("_")
+    """Return the name shared by all textures with the same tile layout.
+
+    ``XP2_usa_01_deb_woodland.dds`` gives ``xp2_usa_01_de.dds``: map variants
+    and normal maps are laid out like the colour texture.
+    """
+    file_name = (filepath or "").replace("\\", "/").rpartition("/")[2]
+    file_name = re.sub(r"\.\d{3}$", "", file_name.strip().lower())
+    tokens = os.path.splitext(file_name)[0].split("_")
     while len(tokens) > 1 and tokens[-1] in VARIANT_SUFFIXES:
         tokens.pop()
-    tokens[-1] = {"deb": "de", "crb": "cr"}.get(tokens[-1], tokens[-1])  # normal maps
+    tokens[-1] = COLOR_MAP_BY_NORMAL_MAP.get(tokens[-1], tokens[-1])
     stem = "_".join(tokens)
-    return f"{stem}.dds" if stem else "palette.dds"
+    return f"{stem}.dds" if stem else FALLBACK_TEXTURE_KEY
 
 
 def role_from_name(filepath: str) -> str:
-    token = os.path.splitext(layout_key(filepath))[0].split("_")[-1]
-    return ROLE_BY_SUFFIX.get(token, "DETAIL")
+    """Return the BF2 layer a texture belongs to, judging by its suffix."""
+    stem = os.path.splitext(layout_key(filepath))[0]
+    return ROLE_BY_SUFFIX.get(stem.rpartition("_")[2], "DETAIL")
 
 
-def infer_fit_mode(rect) -> str:
-    """Full-width strips tile along U, full-height strips along V, the rest fit."""
+def spans_texture(low: float, high: float) -> bool:
+    """Return whether a range covers the texture from border to border."""
+    return low <= BORDER_TOLERANCE and high >= 1.0 - BORDER_TOLERANCE
+
+
+def infer_fit_mode(rect: Rect) -> str:
+    """Return the fit mode that suits the shape of a tile.
+
+    Full-width strips repeat along U, full-height strips along V and all
+    other tiles are fitted to the wall.
+    """
     u0, v0, u1, v1 = rect
-    if u0 <= 0.02 and u1 >= 0.98 and (v1 - v0) < 0.85:
+    if spans_texture(u0, u1) and v1 - v0 < MAX_STRIP_THICKNESS:
         return "TRIM_U"
-    if v0 <= 0.02 and v1 >= 0.98 and (u1 - u0) < 0.85:
+    if spans_texture(v0, v1) and u1 - u0 < MAX_STRIP_THICKNESS:
         return "TRIM_V"
     return "FIT"
 
 
-def default_region_dict(
-    name: str,
-    bounds: Tuple[float, float, float, float],
-    role: str = "DETAIL",
-    fit_mode: str = "FIT",
-    world_width: float = 2.0,
-    world_height: float = 2.0,
-    color_hint: Tuple[float, float, float] = (0.75, 0.75, 0.75),
-    padding: float = 0.0,
-    auto_aspect: bool = True,
-) -> Dict[str, Any]:
-    u0, v0, u1, v1 = bounds
-    if u0 > u1:
-        u0, u1 = u1, u0
-    if v0 > v1:
-        v0, v1 = v1, v0
+def sanitize_region_dict(data: dict[str, Any]) -> dict[str, Any]:
+    """Return a complete tile with every value checked.
+
+    Missing or wrong values are replaced with defaults, so files edited by
+    hand or saved by older versions can be read.
+    """
+    u0, u1 = sorted((float(data.get("u0", 0.0)), float(data.get("u1", 1.0))))
+    v0, v1 = sorted((float(data.get("v0", 0.0)), float(data.get("v1", 1.0))))
+    role = data.get("role")
+    fit_mode = data.get("fit_mode")
+    color = data.get("color_hint")
+    if not isinstance(color, (list, tuple)) or len(color) < 3:
+        color = DEFAULT_COLOR
     return {
-        "name": str(name).strip() or "Region",
+        "name": str(data.get("name", "")).strip() or "Region",
         "role": role if role in VALID_ROLES else "DETAIL",
         "fit_mode": fit_mode if fit_mode in VALID_FIT_MODES else "FIT",
-        "u0": float(u0),
-        "v0": float(v0),
-        "u1": float(u1),
-        "v1": float(v1),
-        "world_width": max(0.01, float(world_width)),
-        "world_height": max(0.01, float(world_height)),
-        "padding": max(0.0, min(0.45, float(padding))),
-        "color_hint": [float(c) for c in color_hint[:3]],
-        "auto_aspect": bool(auto_aspect),
+        "u0": u0,
+        "v0": v0,
+        "u1": u1,
+        "v1": v1,
+        "world_width": max(0.01, float(data.get("world_width", 2.0))),
+        "world_height": max(0.01, float(data.get("world_height", 2.0))),
+        "padding": clamp(float(data.get("padding", 0.0)), 0.0, MAX_PADDING),
+        "color_hint": [float(channel) for channel in color[:3]],
+        "auto_aspect": bool(data.get("auto_aspect", True)),
     }
 
 
-def sanitize_region_dict(data: Dict[str, Any]) -> Dict[str, Any]:
-    color = data.get("color_hint", (0.75, 0.75, 0.75))
-    if not isinstance(color, (list, tuple)) or len(color) < 3:
-        color = (0.75, 0.75, 0.75)
-    return default_region_dict(
-        name=data.get("name", "Region"),
-        bounds=(
-            data.get("u0", 0.0),
-            data.get("v0", 0.0),
-            data.get("u1", 1.0),
-            data.get("v1", 1.0),
-        ),
-        role=data.get("role", "DETAIL"),
-        fit_mode=data.get("fit_mode", "FIT"),
-        world_width=data.get("world_width", 2.0),
-        world_height=data.get("world_height", 2.0),
-        color_hint=(color[0], color[1], color[2]),
-        padding=data.get("padding", 0.0),
-        auto_aspect=data.get("auto_aspect", True),
-    )
+def save_palette_json(
+    filepath: str, texture_key: str, regions: Iterable[dict[str, Any]]
+) -> str:
+    """Write the tiles of a texture to a JSON file.
 
-
-def build_palette_payload(texture_key: str, regions: List[Dict[str, Any]]) -> Dict[str, Any]:
-    return {
+    Returns:
+        Absolute path of the file.
+    """
+    path = os.path.abspath(filepath)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    payload = {
         "version": FORMAT_VERSION,
         "texture": texture_key,
-        "regions": [sanitize_region_dict(r) for r in regions],
+        "regions": [sanitize_region_dict(region) for region in regions],
     }
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(payload, file, indent=2, ensure_ascii=False)
+    return path
 
 
-def save_palette_json(filepath: str, texture_key: str, regions: List[Dict[str, Any]]) -> str:
-    """Save a palette's regions to a JSON file."""
-    abs_path = os.path.abspath(filepath)
-    parent = os.path.dirname(abs_path)
-    if parent:
-        os.makedirs(parent, exist_ok=True)
-    payload = build_palette_payload(texture_key, regions)
-    with open(abs_path, "w", encoding="utf-8") as fh:
-        json.dump(payload, fh, indent=2, ensure_ascii=False)
-    return abs_path
+def load_palette_json(filepath: str) -> tuple[str, list[dict[str, Any]]]:
+    """Read the tiles of a texture from a JSON file.
+
+    A file may also hold a bare list of tiles; its name then stands for the
+    texture.
+
+    Returns:
+        Texture key and checked tiles.
+
+    Raises:
+        ValueError: The file does not hold tiles.
+    """
+    path = os.path.abspath(filepath)
+    with open(path, encoding="utf-8") as file:
+        content = json.load(file)
+
+    if isinstance(content, list):
+        texture_key = os.path.splitext(os.path.basename(path))[0].lower()
+        regions = content
+    elif isinstance(content, dict):
+        texture_key = str(content.get("texture", "")).strip().lower()
+        regions = content.get("regions", [])
+    else:
+        raise ValueError(
+            "Invalid palette JSON format: expected an object or list."
+        )
+    if not isinstance(regions, list):
+        raise ValueError(
+            "Invalid palette JSON format: 'regions' must be a list."
+        )
+    return texture_key, [
+        sanitize_region_dict(region)
+        for region in regions
+        if isinstance(region, dict)
+    ]
 
 
-def load_palette_json(filepath: str) -> Tuple[str, List[Dict[str, Any]]]:
-    """Load regions from a JSON file. Returns (texture_key, sanitized_regions)."""
-    abs_path = os.path.abspath(filepath)
-    with open(abs_path, "r", encoding="utf-8") as fh:
-        raw = json.load(fh)
+def inset_rect(rect: Rect, padding: float) -> Rect:
+    """Shrink a tile by a fraction of its size on every side.
 
-    if isinstance(raw, list):
-        texture_key = os.path.splitext(os.path.basename(abs_path))[0].lower()
-        regions = [sanitize_region_dict(item) for item in raw if isinstance(item, dict)]
-        return texture_key, regions
-
-    if not isinstance(raw, dict):
-        raise ValueError("Invalid palette JSON format: expected an object or list.")
-
-    texture_key = str(raw.get("texture", "")).strip().lower()
-    raw_regions = raw.get("regions", [])
-    if not isinstance(raw_regions, list):
-        raise ValueError("Invalid palette JSON format: 'regions' must be a list.")
-
-    regions = [sanitize_region_dict(item) for item in raw_regions if isinstance(item, dict)]
-    return texture_key, regions
-
-
-def resolve_region_bounds_with_padding(
-    u0: float, v0: float, u1: float, v1: float, padding: float = 0.0
-) -> Tuple[float, float, float, float]:
-    """Inset a UV region slightly to avoid mipmap bleeding across neighboring BF2 palette cells."""
+    The inset keeps mipmaps from bleeding colours of neighbouring tiles.
+    """
     if padding <= 0.0:
-        return (u0, v0, u1, v1)
-    du = (u1 - u0) * padding
-    dv = (v1 - v0) * padding
-    return (u0 + du, v0 + dv, u1 - du, v1 - dv)
+        return rect
+    u0, v0, u1, v1 = rect
+    inset_u = (u1 - u0) * padding
+    inset_v = (v1 - v0) * padding
+    return (u0 + inset_u, v0 + inset_v, u1 - inset_u, v1 - inset_v)
 
 
-def sample_average_color_from_image(image, bounds: Tuple[float, float, float, float]) -> Optional[Tuple[float, float, float]]:
-    """Sample average RGB color inside a normalized UV rect from a Blender Image."""
-    if image is None:
-        return None
-    w, h = image.size[0], image.size[1]
-    if w <= 0 or h <= 0:
-        return None
+def _sample_positions(low: float, high: float, size: int) -> list[int]:
+    """Return evenly spaced pixel indices inside a UV range."""
+    first = int(clamp(round(low * size), 0, size - 1))
+    end = int(clamp(round(high * size), first + 1, size))
+    length = end - first
+    count = min(_COLOR_SAMPLES_PER_AXIS, length)
+    return [first + int((i + 0.5) * length / count) for i in range(count)]
 
-    u0, v0, u1, v1 = bounds
-    x0 = max(0, min(w - 1, int(round(u0 * w))))
-    x1 = max(x0 + 1, min(w, int(round(u1 * w))))
-    y0 = max(0, min(h - 1, int(round(v0 * h))))
-    y1 = max(y0 + 1, min(h, int(round(v1 * h))))
 
-    # Sample an evenly spaced grid (up to 8x8) to stay fast on large DDS textures.
-    nx = min(8, x1 - x0)
-    ny = min(8, y1 - y0)
+def sample_average_color(image: bpy.types.Image, rect: Rect) -> Color | None:
+    """Return the average colour of a tile.
+
+    Only a small grid of pixels is read, which stays fast on large textures.
+
+    Returns:
+        Colour with channels in 0..1, or None when the image has no pixels.
+    """
+    width, height = image.size
+    channels = image.channels
     pixels = image.pixels
-    channels = image.channels if hasattr(image, "channels") else 4
-    if channels < 3 or len(pixels) < w * h * channels:
+    if not width or not height or channels < 3:
         return None
-
-    r_sum = g_sum = b_sum = 0.0
-    count = 0
-    for iy in range(ny):
-        py = y0 + int((iy + 0.5) * (y1 - y0) / ny)
-        row_offset = py * w * channels
-        for ix in range(nx):
-            px = x0 + int((ix + 0.5) * (x1 - x0) / nx)
-            idx = row_offset + px * channels
-            r_sum += float(pixels[idx])
-            g_sum += float(pixels[idx + 1])
-            b_sum += float(pixels[idx + 2])
-            count += 1
-
-    if count == 0:
+    if len(pixels) < width * height * channels:
         return None
-    return (
-        max(0.0, min(1.0, r_sum / count)),
-        max(0.0, min(1.0, g_sum / count)),
-        max(0.0, min(1.0, b_sum / count)),
+    u0, v0, u1, v1 = rect
+    starts = [
+        (y * width + x) * channels
+        for y in _sample_positions(v0, v1, height)
+        for x in _sample_positions(u0, u1, width)
+    ]
+    red, green, blue = (
+        clamp(
+            sum(float(pixels[start + channel]) for start in starts)
+            / len(starts),
+            0.0,
+            1.0,
+        )
+        for channel in range(3)
     )
+    return red, green, blue

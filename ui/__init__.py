@@ -1,1 +1,1 @@
-"""UI panels for PR Static Texturer."""
+"""Panels, thumbnails and drawing in the editors."""
